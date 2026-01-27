@@ -44,13 +44,13 @@ WriteStringToPtr(ptr, text) {
 ActivateWeChat() {
     ; 检查微信窗口是否存在
     if !WinExist("ahk_exe Weixin.exe") {
-        return _Return(_FailStruct({}, "未找到目标微信窗口 (ahk_exe Weixin.exe)。"))
+        return false
     }
 
     ; 激活微信窗口
     WinActivate("ahk_exe Weixin.exe")
     if !WinWaitActive("ahk_exe Weixin.exe", , 2) {
-        return _Return(_FailStruct({}, "无法激活微信窗口。"))
+        return false
     }
 
     return true
