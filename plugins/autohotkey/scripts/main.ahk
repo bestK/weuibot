@@ -92,7 +92,7 @@ SwitchToContact(contactName) {
     Send("^f")
     Sleep(200) ; 等待搜索框出现
 
-    if !PasteText("文件传输助手") {
+    if !PasteText("文件") {
         return false
     }
 
