@@ -85,7 +85,6 @@ func NewAhkService(embedScripts ...embed.FS) *AhkService {
 			},
 		},
 		useWorkerProcess: true, // 默认使用子进程模式
-
 	}
 	if len(embedScripts) > 0 {
 		s.embedScripts = embedScripts[0]
@@ -140,10 +139,10 @@ func (s *AhkService) startWorkerProcessLocked() error {
 		return fmt.Errorf("获取工作目录失败: %v", err)
 	}
 
-	workerPath := filepath.Join(cwd, "plugins", "autohotkey", "ahk_worker.exe")
+	workerPath := filepath.Join(cwd, "plugins", "autohotkey", "worker.exe")
 
 	if _, err := os.Stat(workerPath); os.IsNotExist(err) {
-		log.Printf("⚠️ ahk_worker.exe 不存在，回退到直接 DLL 模式: %s", workerPath)
+		log.Printf("⚠️ worker.exe 不存在，回退到直接 DLL 模式: %s", workerPath)
 		s.useWorkerProcess = false
 		return s.InitEngine()
 	}

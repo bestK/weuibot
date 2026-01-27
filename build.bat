@@ -1,0 +1,85 @@
+@echo off
+chcp 65001 >nul
+setlocal EnableDelayedExpansion
+
+echo ========================================
+echo   WeUIBot Build Script
+echo ========================================
+echo.
+
+:: Variables
+set BUILD_DIR=build
+set BINARY_NAME=weuibot.exe
+set WORKER_NAME=worker.exe
+
+:: Clean old build
+echo [1/6] Cleaning old build...
+if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
+mkdir "%BUILD_DIR%"
+
+:: Build main program (scripts embedded via go:embed)
+echo.
+echo [2/6] Building main program (with embedded scripts)...
+go build -ldflags="-s -w" -o "%BUILD_DIR%\%BINARY_NAME%" .
+if errorlevel 1 (
+    echo Build failed!
+    exit /b 1
+)
+echo     Done: %BINARY_NAME%
+
+:: Build AHK Worker (with embedded scripts)
+echo.
+echo [3/6] Building AHK Worker...
+if exist "worker\main.go" (
+    :: Copy scripts to worker dir for embedding
+    xcopy /E /I /Y /Q "plugins\autohotkey\scripts" "worker\scripts" >nul
+    :: Build worker
+    go build -ldflags="-s -w -H=windowsgui" -o "plugins\autohotkey\%WORKER_NAME%" ./worker
+    if errorlevel 1 (
+        rmdir /s /q "worker\scripts" 2>nul
+        echo Build AHK Worker failed!
+        exit /b 1
+    )
+    :: Cleanup
+    rmdir /s /q "worker\scripts" 2>nul
+    echo     Done: %WORKER_NAME%
+) else (
+    echo     Skipped - source not found
+)
+
+:: Copy AHK DLL
+echo.
+echo [4/6] Copying AHK runtime...
+mkdir "%BUILD_DIR%\plugins\autohotkey" 2>nul
+copy /y "plugins\autohotkey\AutoHotkey64.dll" "%BUILD_DIR%\plugins\autohotkey\" >nul
+echo     Done: AutoHotkey64.dll
+
+:: Copy AHK Worker
+echo.
+echo [5/6] Copying AHK Worker...
+if exist "plugins\autohotkey\%WORKER_NAME%" (
+    copy /y "plugins\autohotkey\%WORKER_NAME%" "%BUILD_DIR%\plugins\autohotkey\" >nul
+    echo     Done: %WORKER_NAME%
+) else (
+    echo     Skipped - file not found
+)
+
+echo.
+echo [6/6] Complete!
+echo.
+echo ========================================
+echo   Build Success!
+echo   Output: %BUILD_DIR%\
+echo ========================================
+echo.
+echo Structure:
+echo   %BUILD_DIR%\
+echo   +-- %BINARY_NAME%
+echo   +-- plugins\autohotkey\
+echo       +-- AutoHotkey64.dll
+echo       +-- %WORKER_NAME%
+echo.
+echo Note: AHK scripts are embedded via go:embed,
+echo       no need to copy scripts folder.
+
+endlocal
