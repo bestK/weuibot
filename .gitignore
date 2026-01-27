@@ -3,3 +3,4 @@ __debug_bin.exe
 worker\scripts
 tempCodeRunnerFile.bat
 build/
+plugins/autohotkey/worker.exe
