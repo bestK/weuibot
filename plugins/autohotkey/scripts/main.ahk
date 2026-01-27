@@ -126,18 +126,18 @@ SendToContact(targetContact, message := "", filePath := "") {
 
     ; 激活微信
     if !ActivateWeChat() {
-        return false
+        return _FailStruct(, "激活微信窗口失败")
     }
 
     ; 切换到目标联系人
     if !SwitchToContact(targetContact) {
-        return false
+        return _FailStruct(, "切换到目标联系人失败")
     }
 
     ; 设置剪贴板并粘贴
     if filePath != "" {
         if !SetClipboardFile(filePath) {
-            return false
+            return _FailStruct(, "文件发送失败")
         }
         Send("^v")
     } else if message != "" {
@@ -152,7 +152,7 @@ SendToContact(targetContact, message := "", filePath := "") {
 
     ; 发送后清空剪贴板
     A_Clipboard := ""
-    return true
+    return _SuccessStruct()
 }
 
 /**
@@ -212,13 +212,7 @@ SendFile(targetContact, filePath) {
         return _Return(_FailStruct({}, "文件不存在: " . filePath))
     }
 
-    ; 调用发送逻辑，传入文件路径
-    ret := SendToContact(targetContact, "", filePath)
-
-    if !ret {
-        return _Return(_FailStruct(ret))
-    }
-    return _Return(_SuccessStruct(ret))
+    return _Return(SendToContact(targetContact, "", filePath))
 }
 
 /**
