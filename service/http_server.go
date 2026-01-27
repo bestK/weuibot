@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/bestk/weuibot/config"
 	"github.com/bestk/weuibot/utils"
 
 	"github.com/gofiber/fiber/v2"
@@ -15,7 +17,7 @@ import (
 type Server struct {
 	app        *fiber.App
 	ahkService *AhkService
-	port       int
+	cfg        *config.Config
 }
 
 // Response 统一响应结构
@@ -35,14 +37,14 @@ type SendMessageRequest struct {
 }
 
 // NewServer 创建 HTTP 服务器
-func NewServer(ahkService *AhkService, port int) *Server {
+func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	app := fiber.New()
 	app.Use(logger.New())
 
 	s := &Server{
 		app:        app,
 		ahkService: ahkService,
-		port:       port,
+		cfg:        cfg,
 	}
 
 	s.registerRoutes()
@@ -51,12 +53,46 @@ func NewServer(ahkService *AhkService, port int) *Server {
 
 // Start 启动服务器
 func (s *Server) Start() error {
-	return s.app.Listen(fmt.Sprintf(":%d", s.port))
+	return s.app.Listen(fmt.Sprintf(":%d", s.cfg.Server.Port))
+}
+
+// bearerAuth Bearer Token 认证中间件
+func (s *Server) bearerAuth(c *fiber.Ctx) error {
+	token := s.cfg.Auth.BearerToken
+	if token == "" {
+		return c.Next() // 未配置 token，跳过认证
+	}
+
+	auth := c.Get("Authorization")
+	if auth == "" {
+		return c.Status(fiber.StatusUnauthorized).JSON(Response{
+			Code:    401,
+			Message: "缺少 Authorization 头",
+		})
+	}
+
+	// 检查 Bearer 前缀
+	if !strings.HasPrefix(auth, "Bearer ") {
+		return c.Status(fiber.StatusUnauthorized).JSON(Response{
+			Code:    401,
+			Message: "无效的 Authorization 格式",
+		})
+	}
+
+	// 验证 token
+	if strings.TrimPrefix(auth, "Bearer ") != token {
+		return c.Status(fiber.StatusUnauthorized).JSON(Response{
+			Code:    401,
+			Message: "无效的 Token",
+		})
+	}
+
+	return c.Next()
 }
 
 // registerRoutes 注册路由
 func (s *Server) registerRoutes() {
-	api := s.app.Group("/api/v1")
+	api := s.app.Group("/api/v1", s.bearerAuth)
 	api.Post("/msg", s.handleSendMessage)
 }
 

@@ -1,0 +1,5 @@
+server:
+    port: 3000
+
+auth:
+    bearer_token: '' # 留空则不启用认证

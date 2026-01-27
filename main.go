@@ -8,6 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/bestk/weuibot/config"
 	"github.com/bestk/weuibot/service"
 )
 
@@ -15,6 +16,13 @@ import (
 var embedScripts embed.FS
 
 func main() {
+	// 加载配置
+	cfg, err := config.Load("config.yaml")
+	if err != nil {
+		log.Fatalf("加载配置失败: %v", err)
+	}
+	log.Printf("配置加载成功: 端口=%d, 认证=%v", cfg.Server.Port, cfg.Auth.BearerToken != "")
+
 	// 初始化 AHK 服务
 	ahkSvc := service.NewAhkService(embedScripts)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -25,7 +33,7 @@ func main() {
 	}
 
 	// 启动 HTTP 服务
-	httpServer := service.NewServer(ahkSvc, 3000)
+	httpServer := service.NewServer(ahkSvc, cfg)
 
 	go func() {
 		if err := httpServer.Start(); err != nil {
@@ -39,5 +47,4 @@ func main() {
 	<-quit
 
 	log.Println("正在关闭服务...")
-	// 这里可以添加清理逻辑
 }

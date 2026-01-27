@@ -49,14 +49,20 @@ if exist "worker\main.go" (
 
 :: Copy AHK DLL
 echo.
-echo [4/6] Copying AHK runtime...
+echo [4/8] Copying AHK runtime...
 mkdir "%BUILD_DIR%\plugins\autohotkey" 2>nul
 copy /y "plugins\autohotkey\AutoHotkey64.dll" "%BUILD_DIR%\plugins\autohotkey\" >nul
 echo     Done: AutoHotkey64.dll
 
+:: Copy config
+echo.
+echo [5/8] Copying config...
+copy /y "config.yaml" "%BUILD_DIR%\" >nul
+echo     Done: config.yaml
+
 :: Copy AHK Worker
 echo.
-echo [5/6] Copying AHK Worker...
+echo [6/8] Copying AHK Worker...
 if exist "plugins\autohotkey\%WORKER_NAME%" (
     copy /y "plugins\autohotkey\%WORKER_NAME%" "%BUILD_DIR%\plugins\autohotkey\" >nul
     echo     Done: %WORKER_NAME%
@@ -64,8 +70,29 @@ if exist "plugins\autohotkey\%WORKER_NAME%" (
     echo     Skipped - file not found
 )
 
+:: UPX compress
 echo.
-echo [6/6] Complete!
+echo [7/8] UPX compressing...
+where upx >nul 2>&1
+if errorlevel 1 (
+    echo     Skipped - upx not found in PATH
+) else (
+    upx -9 --best --lzma "%BUILD_DIR%\%BINARY_NAME%" >nul 2>&1
+    if errorlevel 1 (
+        echo     Warning: Failed to compress %BINARY_NAME%
+    ) else (
+        echo     Done: %BINARY_NAME%
+    )
+    upx -9 --best --lzma "%BUILD_DIR%\plugins\autohotkey\%WORKER_NAME%" >nul 2>&1
+    if errorlevel 1 (
+        echo     Warning: Failed to compress %WORKER_NAME%
+    ) else (
+        echo     Done: %WORKER_NAME%
+    )
+)
+
+echo.
+echo [8/8] Complete!
 echo.
 echo ========================================
 echo   Build Success!
@@ -79,7 +106,5 @@ echo   +-- plugins\autohotkey\
 echo       +-- AutoHotkey64.dll
 echo       +-- %WORKER_NAME%
 echo.
-echo Note: AHK scripts are embedded via go:embed,
-echo       no need to copy scripts folder.
 
 endlocal
