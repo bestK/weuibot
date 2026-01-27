@@ -171,7 +171,12 @@ SendFile(targetContact, filePath) {
     }
 
     ; 调用剪贴板发送逻辑
-    return SendClipboardContent(targetContact)
+    ret := SendClipboardContent(targetContact)
+
+    if !ret {
+        return _Return(_FailStruct(ret))
+    }
+    return _Return(_SuccessStruct(ret))
 }
 
 /**
@@ -182,15 +187,10 @@ SendText(targetContact, message) {
     if !ClipWait(2) {
         return false
     }
-    return SendClipboardContent(targetContact)
+
+    ret := SendClipboardContent(targetContact)
+    if !ret {
+        return _Return(_FailStruct(ret))
+    }
+    return _Return(_SuccessStruct(ret))
 }
-
-; 调用函数示例
-; 1. 发送普通文本
-; SendText("momo", "这是一条测试消息")
-
-; 2. 发送文件 (请修改为实际存在的路径)
-; SendFile("momo", "d:\workspace\chatlog\README.md")
-
-; 3. 直接发送当前剪贴板内容并清空
-; SendClipboardContent("momo")

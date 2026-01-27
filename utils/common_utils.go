@@ -43,41 +43,51 @@ func IsDebugMode() bool {
 	return debugMode == "true"
 }
 
-func GetCwd() (string, error) {
+func isDebugExe(exePath string) bool {
+	name := strings.ToLower(filepath.Base(exePath))
+
+	return strings.Contains(name, "_debug") ||
+		strings.Contains(name, "dlv") ||
+		strings.HasSuffix(name, ".test")
+}
+
+func GetProjectRoot() (string, error) {
 	if cwd != "" {
 		return cwd, nil
 	}
 
-	exePath, err := os.Executable()
-	if err != nil {
-		return "", fmt.Errorf("获取可执行文件路径失败: %v", err)
-	}
-	exeDir := filepath.Dir(exePath)
+	if exePath, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exePath)
 
-	if IsDebugMode() {
-		cwd = exeDir
-		return cwd, nil
-	}
+		// 1️⃣ 真·生产 exe
+		if !isDebugExe(exePath) &&
+			!strings.Contains(exeDir, "go-build") &&
+			!strings.Contains(exeDir, os.TempDir()) {
 
-	// 开发模式检测：如果 exe 在 tmp 目录下，则使用项目根目录
-	if IsDevMode() {
-		// 返回 tmp 的父目录（项目根目录）
-		cwd = filepath.Dir(exeDir)
-	} else if strings.Contains(exeDir, "go-build") {
-		// Go 测试模式：exe 在 go-build 临时目录中
-		// 尝试使用当前工作目录
-		workDir, err := os.Getwd()
-		if err == nil {
-			cwd = workDir
-		} else {
 			cwd = exeDir
+			return cwd, nil
 		}
-	} else {
-		// 生产模式：使用 exe 所在目录
-		cwd = exeDir
 	}
 
-	return cwd, nil
+	// 2️⃣ Debug / dlv / go test → 向上找 go.mod
+	dir, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			cwd = dir
+			return cwd, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
+	}
+
+	return "", fmt.Errorf("无法定位项目根目录")
 }
 
 // urlencode

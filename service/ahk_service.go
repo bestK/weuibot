@@ -95,7 +95,7 @@ func NewAhkService(embedScripts ...embed.FS) *AhkService {
 
 // getRootPathLine 获取用于设置 _ROOT_PATH 的 AHK 脚本行
 func (s *AhkService) getRootPathLine(suffix string) string {
-	cwd, err := utils.GetCwd()
+	cwd, err := utils.GetProjectRoot()
 	if err != nil || cwd == "" {
 		return ""
 	}
@@ -135,7 +135,7 @@ func (s *AhkService) startWorkerProcessLocked() error {
 	}
 
 	// 获取 worker 可执行文件路径
-	cwd, err := utils.GetCwd()
+	cwd, err := utils.GetProjectRoot()
 	if err != nil {
 		return fmt.Errorf("获取工作目录失败: %v", err)
 	}
@@ -334,25 +334,35 @@ func (s *AhkService) restartWorkerProcess() error {
 }
 
 // 自动检测系统位数并返回 DLL 路径 + 脚本路径根目录
-func (s *AhkService) GetAhkDllPath() (string, string, error) {
-	cwd, err := utils.GetCwd()
-	if err != nil {
-		return "", "", fmt.Errorf("获取当前工作目录失败: %v", err)
-	}
+func (s *AhkService) GetAhkDllPath() (string, error) {
+	root, _ := utils.GetProjectRoot()
 
-	baseDir := filepath.Join(cwd, "plugins", "autohotkey")
-
-	dllPath := filepath.Join(baseDir, "AutoHotkey64.dll")
-	// log.Printf("使用 AHK DLL: %s (当前系统架构: %s)", dllPath, runtime.GOARCH)
+	dllPath := filepath.Join(
+		root,
+		"plugins",
+		"autohotkey",
+		"AutoHotkey64.dll",
+	)
+	log.Printf("使用 AHK DLL: %s (当前系统架构: %s)", dllPath, runtime.GOARCH)
 
 	// 检查 DLL 文件是否存在
 	if _, err := os.Stat(dllPath); os.IsNotExist(err) {
-		return "", "", fmt.Errorf("DLL 文件不存在: %s", dllPath)
+		return "", fmt.Errorf("DLL 文件不存在: %s", dllPath)
 	}
 
-	s.scriptDir = filepath.Join(baseDir, "scripts")
+	return dllPath, nil
+}
 
-	return dllPath, s.scriptDir, nil
+func (s *AhkService) GetScriptsPath() (string, error) {
+	root, _ := utils.GetProjectRoot()
+	scriptPath := filepath.Join(
+		root,
+		"plugins",
+		"autohotkey",
+		"scripts",
+	)
+
+	return scriptPath, nil
 }
 
 // 初始化 AHK 引擎（直接 DLL 模式）
@@ -363,15 +373,19 @@ func (s *AhkService) InitEngine() error {
 	}
 
 	// 获取 DLL 和脚本路径
-	dllPath, scriptDir, err := s.GetAhkDllPath()
+	dllPath, err := s.GetAhkDllPath()
 	if err != nil {
 		log.Printf("获取 AHK DLL 路径失败: %v", err)
 		return err
 	}
 
-	s.scriptDir = scriptDir
+	scriptDir, err := s.GetScriptsPath()
+	if err != nil {
+		log.Printf("获取 AHK 脚本路径失败: %v", err)
+		return err
+	}
 
-	// log.Printf("AHK DLL 路径: %s", dllPath)
+	s.scriptDir = scriptDir
 
 	// 加载 DLL 和函数
 	dll, err := syscall.LoadDLL(dllPath)
@@ -502,7 +516,7 @@ func (s *AhkService) ExecuteScriptFile(scriptPath string) error {
 
 // GetCacheInfo 获取缓存信息
 func (s *AhkService) GetCacheInfo() (map[string]interface{}, error) {
-	cwd, err := utils.GetCwd()
+	cwd, err := utils.GetProjectRoot()
 	if err != nil {
 		return nil, fmt.Errorf("获取工作目录失败: %v", err)
 	}
@@ -694,13 +708,13 @@ func (s *AhkService) executeViaDLL(command string) (ret string, err error) {
 		// 确保在整个函数执行期间 buf 不会被 GC 回收
 		defer runtime.KeepAlive(buf)
 
-		customFunc := strings.HasPrefix(command, "_")
+		// customFunc := strings.HasPrefix(command, "_")
 		retrunFunc := ""
-		if !customFunc {
-			retrunFunc = `
-			_Return(_SuccessStruct("", "ok!"))
-			`
-		}
+		// if !customFunc {
+		// 	retrunFunc = `
+		// 	_Return(_SuccessStruct("", "ok"))
+		// 	`
+		// }
 
 		// 读取 main.ahk 脚本内容（从嵌入文件系统或文件系统）
 		mainScriptPath := filepath.Join(s.scriptDir, "main.ahk")
@@ -722,8 +736,7 @@ func (s *AhkService) executeViaDLL(command string) (ret string, err error) {
 		wrappedCommand := fmt.Sprintf(`
 try {
 	%s
-} catch as err {
-	_Error(Format("脚本执行错误: {}", err.Message))
+} catch as err { 
 	_Return(Format("ERROR: {}", err.Message))
 }`, command)
 
@@ -973,8 +986,8 @@ func UTF16PtrToString(ptr *uint16) string {
 
 // readScriptFile 读取脚本文件内容
 func (s *AhkService) readScriptFile(scriptPath string) ([]byte, error) {
-	// 开发模式下，优先尝试从文件系统读取（便于调试）
-	if utils.IsDebugMode() {
+	// 开发模式或调试模式下，优先尝试从文件系统读取（便于调试）
+	if utils.IsDevMode() || utils.IsDebugMode() {
 		if _, err := os.Stat(scriptPath); err == nil {
 			scriptBytes, err := os.ReadFile(scriptPath)
 			if err == nil {
@@ -988,8 +1001,12 @@ func (s *AhkService) readScriptFile(scriptPath string) ([]byte, error) {
 	relPath := scriptPath
 	if filepath.IsAbs(scriptPath) {
 		// 尝试提取相对于 scripts 目录的路径
-		if idx := strings.Index(filepath.ToSlash(scriptPath), "plugins/autohotkey/scripts/"); idx >= 0 {
+		// 统一使用正斜杠进行匹配
+		normalizedScriptPath := filepath.ToSlash(scriptPath)
+		if idx := strings.Index(normalizedScriptPath, "plugins/autohotkey/scripts/"); idx >= 0 {
 			relPath = scriptPath[idx+len("plugins/autohotkey/scripts/"):]
+		} else if idx := strings.Index(normalizedScriptPath, "scripts/"); idx >= 0 {
+			relPath = scriptPath[idx+len("scripts/"):]
 		} else {
 			relPath = filepath.Base(scriptPath)
 		}
@@ -1004,13 +1021,14 @@ func (s *AhkService) readScriptFile(scriptPath string) ([]byte, error) {
 
 	for _, path := range possiblePaths {
 		path = filepath.ToSlash(path)
+		// 如果 embedScripts 未初始化，fs.ReadFile 会返回错误，这是正常的
 		scriptBytes, err := fs.ReadFile(s.embedScripts, path)
 		if err == nil {
 			return scriptBytes, nil
 		}
 	}
 
-	return nil, fmt.Errorf("无法读取脚本文件: %s", scriptPath)
+	return nil, fmt.Errorf("无法读取脚本文件: %s (IsDevMode=%v, IsDebugMode=%v)", scriptPath, utils.IsDevMode(), utils.IsDebugMode())
 }
 
 // preprocessIncludes 预处理脚本中的 #Include 指令
