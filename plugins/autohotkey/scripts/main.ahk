@@ -57,6 +57,32 @@ ActivateWeChat() {
 }
 
 /**
+ * 设置剪贴板文本（仅设置，不粘贴）
+ * @param text 要设置的文本内容
+ * @return 是否成功
+ */
+SetClipboardText(text) {
+    A_Clipboard := ""
+    A_Clipboard := text
+    return ClipWait(2)
+}
+
+/**
+ * 通过剪贴板粘贴文本到当前输入框
+ * @param text 要粘贴的文本内容
+ * @param waitTime 粘贴后的等待时间（毫秒），默认 500
+ * @return 是否成功
+ */
+PasteText(text, waitTime := 500) {
+    if !SetClipboardText(text) {
+        return false
+    }
+    Send("^v")
+    Sleep(waitTime)
+    return true
+}
+
+/**
  * 切换到目标联系人聊天窗口
  * @param contactName 联系人名称
  * @return 是否成功切换
@@ -66,7 +92,10 @@ SwitchToContact(contactName) {
     Send("^f")
     Sleep(200) ; 等待搜索框出现
 
-    Send("文件传输助手")
+    if !PasteText("文件传输助手") {
+        return false
+    }
+
     Sleep(500) ; 等待搜索结果列表更新
 
     Send("{Enter}") ; 打开文件传输助手
@@ -76,8 +105,9 @@ SwitchToContact(contactName) {
     Send("^f")
     Sleep(200) ; 等待搜索框出现
 
-    Send(contactName)
-    Sleep(500) ; 等待搜索结果列表更新
+    if !PasteText(contactName) {
+        return false
+    }
 
     Send("{Enter}")
     Sleep(300) ; 等待聊天窗口打开
@@ -86,11 +116,13 @@ SwitchToContact(contactName) {
 }
 
 /**
- * 发送当前剪贴板中的内容
+ * 发送内容到目标联系人
  * @param targetContact 目标联系人名称
+ * @param message 可选，要发送的文本消息（如不传则发送当前剪贴板内容）
  * @return 是否成功发送
  */
-SendClipboardContent(targetContact) {
+SendToContact(targetContact, message := "") {
+
     ; 激活微信
     if !ActivateWeChat() {
         return false
@@ -102,7 +134,7 @@ SendClipboardContent(targetContact) {
     }
 
     ; 粘贴并发送
-    Send("^v")
+    PasteText(message)
     Sleep(500) ; 等待微信响应粘贴操作
 
     Send("{Enter}") ; 发送回车
@@ -170,8 +202,8 @@ SendFile(targetContact, filePath) {
         return _Return(_FailStruct({}, "无法将文件复制到剪贴板: " . filePath))
     }
 
-    ; 调用剪贴板发送逻辑
-    ret := SendClipboardContent(targetContact)
+    ; 调用发送逻辑
+    ret := SendToContact(targetContact)
 
     if !ret {
         return _Return(_FailStruct(ret))
@@ -181,16 +213,17 @@ SendFile(targetContact, filePath) {
 
 /**
  * 发送文本消息
+ * @param targetContact 目标联系人名称
+ * @param message 要发送的文本消息
+ * @return 执行结果
  */
 SendText(targetContact, message) {
-    A_Clipboard := message
-    if !ClipWait(2) {
-        return false
-    }
 
-    ret := SendClipboardContent(targetContact)
+    ret := SendToContact(targetContact, message)
     if !ret {
         return _Return(_FailStruct(ret))
     }
     return _Return(_SuccessStruct(ret))
 }
+
+; SendText("momo", "asdad")
