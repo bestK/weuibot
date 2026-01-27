@@ -25,10 +25,9 @@ func main() {
 	}
 
 	// 启动 HTTP 服务
-	httpServer := service.NewHttpServer(ahkSvc, 3000)
+	httpServer := service.NewServer(ahkSvc, 3000)
 
 	go func() {
-		log.Println("正在启动 HTTP 服务 :3000 ...")
 		if err := httpServer.Start(); err != nil {
 			log.Fatalf("HTTP 服务启动失败: %v", err)
 		}

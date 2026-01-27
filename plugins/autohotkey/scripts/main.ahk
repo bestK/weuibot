@@ -118,10 +118,11 @@ SwitchToContact(contactName) {
 /**
  * 发送内容到目标联系人
  * @param targetContact 目标联系人名称
- * @param message 可选，要发送的文本消息（如不传则发送当前剪贴板内容）
+ * @param message 可选，要发送的文本消息
+ * @param filePath 可选，要发送的文件路径
  * @return 是否成功发送
  */
-SendToContact(targetContact, message := "") {
+SendToContact(targetContact, message := "", filePath := "") {
 
     ; 激活微信
     if !ActivateWeChat() {
@@ -133,8 +134,17 @@ SendToContact(targetContact, message := "") {
         return false
     }
 
-    ; 粘贴并发送
-    PasteText(message)
+    ; 设置剪贴板并粘贴
+    if filePath != "" {
+        if !SetClipboardFile(filePath) {
+            return false
+        }
+        Send("^v")
+    } else if message != "" {
+        PasteText(message)
+    } else {
+        Send("^v")
+    }
     Sleep(500) ; 等待微信响应粘贴操作
 
     Send("{Enter}") ; 发送回车
@@ -197,13 +207,13 @@ SetClipboardFile(filePath) {
  * @return 是否成功发送
  */
 SendFile(targetContact, filePath) {
-    ; 使用原生 AHK 函数将文件复制到剪贴板
-    if !SetClipboardFile(filePath) {
-        return _Return(_FailStruct({}, "无法将文件复制到剪贴板: " . filePath))
+    ; 验证文件是否存在
+    if !FileExist(filePath) {
+        return _Return(_FailStruct({}, "文件不存在: " . filePath))
     }
 
-    ; 调用发送逻辑
-    ret := SendToContact(targetContact)
+    ; 调用发送逻辑，传入文件路径
+    ret := SendToContact(targetContact, "", filePath)
 
     if !ret {
         return _Return(_FailStruct(ret))
@@ -227,3 +237,4 @@ SendText(targetContact, message) {
 }
 
 ; SendText("momo", "asdad")
+; SendFile("momo", "E:\\Temp\\weuibot_download_292578880.png")

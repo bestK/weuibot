@@ -421,9 +421,19 @@ func (s *AhkService) InitEngine() error {
 	return nil
 }
 
-func (s *AhkService) CallFuncSync(scriptName string, args []interface{}) (result string, err error) {
+func (s *AhkService) CallFuncSync(scriptName string, args []interface{}) (*AhkResponse, error) {
 	command := s.parseCommand(scriptName, args)
-	return s.ExecuteScript(command)
+	ret, err := s.ExecuteScript(command)
+	if err != nil {
+		return nil, err
+	}
+
+	var response AhkResponse
+	if err := json.Unmarshal([]byte(ret), &response); err != nil {
+		return nil, fmt.Errorf("解析 AHK 响应失败: %v, raw: %s", err, ret)
+	}
+
+	return &response, nil
 }
 
 // ExecuteScriptFile 在新线程中执行脚本文件（不等待返回）
@@ -599,14 +609,7 @@ func (s *AhkService) ClearHandleCache() (*AhkResponse, error) {
 	if err != nil {
 		return nil, fmt.Errorf("清除句柄缓存失败: %v", err)
 	}
-
-	var response AhkResponse
-	err = json.Unmarshal([]byte(ret), &response)
-	if err != nil {
-		return nil, fmt.Errorf("解析清除缓存响应失败: %v", err)
-	}
-
-	return &response, nil
+	return ret, nil
 }
 
 // 执行 AutoHotkey 脚本（核心方法）
