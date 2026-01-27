@@ -3,3 +3,9 @@ server:
 
 auth:
     bearer_token: '' # 留空则不启用认证
+
+ai:
+    provider: 'openai'
+    api_key: 'sk-8b1b41ff4a1240b0b2ed8fe184a0cf6b' # 填入你的 OpenAI API Key
+    model: 'gemini-3-flash'
+    base_url: 'http://127.0.0.1:8045/v1' # 可选，如使用代理可修改

@@ -15,9 +15,10 @@ import (
 
 // Server HTTP 服务器
 type Server struct {
-	app        *fiber.App
-	ahkService *AhkService
-	cfg        *config.Config
+	app            *fiber.App
+	ahkService     *AhkService
+	cfg            *config.Config
+	webhookHandler *WebhookHandler
 }
 
 // Response 统一响应结构
@@ -41,10 +42,17 @@ func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	app := fiber.New()
 	app.Use(logger.New())
 
+	// 创建 AI 服务
+	aiService := NewAIService(cfg.AI.APIKey, cfg.AI.Model, cfg.AI.BaseURL)
+
+	// 创建 Webhook 处理器
+	webhookHandler := NewWebhookHandler(ahkService, aiService)
+
 	s := &Server{
-		app:        app,
-		ahkService: ahkService,
-		cfg:        cfg,
+		app:            app,
+		ahkService:     ahkService,
+		cfg:            cfg,
+		webhookHandler: webhookHandler,
 	}
 
 	s.registerRoutes()
@@ -94,6 +102,7 @@ func (s *Server) bearerAuth(c *fiber.Ctx) error {
 func (s *Server) registerRoutes() {
 	api := s.app.Group("/api/v1", s.bearerAuth)
 	api.Post("/msg", s.handleSendMessage)
+	api.Post("/webhook", s.webhookHandler.HandleWebhook)
 }
 
 // handleSendMessage 处理发送消息请求

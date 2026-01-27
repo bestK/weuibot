@@ -10,6 +10,7 @@ import (
 type Config struct {
 	Server ServerConfig `yaml:"server"`
 	Auth   AuthConfig   `yaml:"auth"`
+	AI     AIConfig     `yaml:"ai"`
 }
 
 // ServerConfig 服务器配置
@@ -22,6 +23,14 @@ type AuthConfig struct {
 	BearerToken string `yaml:"bearer_token"`
 }
 
+// AIConfig AI 配置
+type AIConfig struct {
+	Provider string `yaml:"provider"` // AI 提供商: openai
+	APIKey   string `yaml:"api_key"`  // API Key
+	Model    string `yaml:"model"`    // 模型名称
+	BaseURL  string `yaml:"base_url"` // API 地址 (可选，默认 OpenAI 官方)
+}
+
 // DefaultConfig 返回默认配置
 func DefaultConfig() *Config {
 	return &Config{
@@ -30,6 +39,12 @@ func DefaultConfig() *Config {
 		},
 		Auth: AuthConfig{
 			BearerToken: "",
+		},
+		AI: AIConfig{
+			Provider: "openai",
+			APIKey:   "",
+			Model:    "gpt-3.5-turbo",
+			BaseURL:  "https://api.openai.com/v1",
 		},
 	}
 }
