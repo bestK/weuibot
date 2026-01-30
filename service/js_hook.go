@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/dop251/goja"
+	"github.com/fsnotify/fsnotify"
 	"github.com/go-resty/resty/v2"
 )
 
@@ -26,6 +28,7 @@ type JSHookService struct {
 	onMessage  goja.Callable
 	ahkService *AhkService
 	httpClient *resty.Client
+	watcher    *fsnotify.Watcher
 	mu         sync.Mutex
 	loaded     bool
 	enabled    bool
@@ -110,9 +113,58 @@ func (s *JSHookService) Load() error {
 	s.onMessage = onMessage
 	s.loaded = true
 	s.lastError = ""
-
 	log.Printf("✅ JS Hook 脚本已加载: %s", absPath)
+
+	// 设置文件监听
+	go s.watchFile(absPath)
+
 	return nil
+}
+
+// watchFile 监听脚本文件变化
+func (s *JSHookService) watchFile(filePath string) {
+	s.mu.Lock()
+	if s.watcher != nil {
+		s.watcher.Close()
+	}
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		log.Printf("⚠️ 无法创建文件监听器: %v", err)
+		s.mu.Unlock()
+		return
+	}
+	s.watcher = watcher
+	s.mu.Unlock()
+
+	defer watcher.Close()
+
+	if err := watcher.Add(filePath); err != nil {
+		log.Printf("⚠️ 无法监听脚本文件: %v", err)
+		return
+	}
+
+	for {
+		select {
+		case event, ok := <-watcher.Events:
+			if !ok {
+				return
+			}
+			// 监听写入或重命名（有些编辑器通过重命名保存）事件
+			if event.Has(fsnotify.Write) || event.Has(fsnotify.Rename) {
+				// 延迟一小会儿，等待文件写入完成
+				time.Sleep(100 * time.Millisecond)
+				log.Printf("🔄 检测到脚本更改，正在自动重载: %s", filePath)
+				if err := s.Reload(); err != nil {
+					log.Printf("⚠️ 脚本重载失败: %v", err)
+				}
+			}
+		case err, ok := <-watcher.Errors:
+			if !ok {
+				return
+			}
+			log.Printf("⚠️ 文件监听错误: %v", err)
+		}
+	}
 }
 
 // registerBuiltins 注册内置函数
