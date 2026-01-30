@@ -74,6 +74,23 @@ function onMessage(msg) {
     // sendFile("文件传输助手", "C:\\test.png");
 
     // =========================================
+    // 示例 5：HTTP 调用组件
+    // =========================================
+    // GET 请求示例
+    // if (msg.content === '天气') {
+    //     var res = httpGet("https://api.wttr.in/?format=3");
+    //     if (!res.error && res.status === 200) {
+    //         return "当前天气: " + res.body;
+    //     }
+    // }
+
+    // POST 请求示例
+    // if (msg.content === '测试') {
+    //     var res = httpPost("https://httpbin.org/post", { content: msg.content });
+    //     return "接口状态: " + res.status;
+    // }
+
+    // =========================================
     // 默认：交给 AI 处理
     // =========================================
     return { useAI: true };

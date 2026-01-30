@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/dop251/goja"
+	"github.com/go-resty/resty/v2"
 )
 
 // HookResult JavaScript 处理结果
@@ -24,6 +25,7 @@ type JSHookService struct {
 	vm         *goja.Runtime
 	onMessage  goja.Callable
 	ahkService *AhkService
+	httpClient *resty.Client
 	mu         sync.Mutex
 	loaded     bool
 	enabled    bool
@@ -35,6 +37,7 @@ func NewJSHookService(scriptPath string, ahkService *AhkService) *JSHookService 
 	s := &JSHookService{
 		scriptPath: scriptPath,
 		ahkService: ahkService,
+		httpClient: resty.New(),
 	}
 	return s
 }
@@ -114,6 +117,61 @@ func (s *JSHookService) Load() error {
 
 // registerBuiltins 注册内置函数
 func (s *JSHookService) registerBuiltins() {
+	// httpGet(url)
+	s.vm.Set("httpGet", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			return s.vm.ToValue(map[string]interface{}{"error": "缺少 URL 参数"})
+		}
+		url := call.Arguments[0].String()
+		resp, err := s.httpClient.R().Get(url)
+		if err != nil {
+			return s.vm.ToValue(map[string]interface{}{"error": err.Error()})
+		}
+
+		result := map[string]interface{}{
+			"status": resp.StatusCode(),
+			"body":   resp.String(),
+		}
+		var jsonData interface{}
+		if err := json.Unmarshal(resp.Body(), &jsonData); err == nil {
+			result["json"] = jsonData
+		}
+		return s.vm.ToValue(result)
+	})
+
+	// httpPost(url, body)
+	s.vm.Set("httpPost", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			return s.vm.ToValue(map[string]interface{}{"error": "缺少 URL 参数"})
+		}
+		url := call.Arguments[0].String()
+		req := s.httpClient.R()
+
+		if len(call.Arguments) >= 2 {
+			body := call.Arguments[1].Export()
+			if str, ok := body.(string); ok {
+				req.SetBody(str)
+			} else {
+				req.SetBody(body)
+			}
+		}
+
+		resp, err := req.Post(url)
+		if err != nil {
+			return s.vm.ToValue(map[string]interface{}{"error": err.Error()})
+		}
+
+		result := map[string]interface{}{
+			"status": resp.StatusCode(),
+			"body":   resp.String(),
+		}
+		var jsonData interface{}
+		if err := json.Unmarshal(resp.Body(), &jsonData); err == nil {
+			result["json"] = jsonData
+		}
+		return s.vm.ToValue(result)
+	})
+
 	// console.log
 	console := s.vm.NewObject()
 	console.Set("log", func(call goja.FunctionCall) goja.Value {

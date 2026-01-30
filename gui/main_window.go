@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/bestk/weuibot/config"
@@ -454,6 +455,7 @@ func (app *App) openScriptInEditor() {
 
 	for _, editor := range editors {
 		cmd := exec.Command(editor.cmd, editor.args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		if err := cmd.Start(); err == nil {
 			log.Printf("📝 使用 %s 打开脚本: %s", editor.name, absPath)
 			return
