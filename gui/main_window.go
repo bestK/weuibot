@@ -28,15 +28,17 @@ type App struct {
 	mu      sync.Mutex
 
 	// GUI 组件
-	mainWindow  *walk.MainWindow
-	statusLabel *walk.Label
-	portEdit    *walk.NumberEdit
-	apiKeyEdit  *walk.LineEdit
-	modelEdit   *walk.LineEdit
-	baseURLEdit *walk.LineEdit
-	startBtn    *walk.PushButton
-	stopBtn     *walk.PushButton
-	logView     *walk.TextEdit
+	mainWindow    *walk.MainWindow
+	statusLabel   *walk.Label
+	portEdit      *walk.NumberEdit
+	apiKeyEdit    *walk.LineEdit
+	apiKeyShowBtn *walk.PushButton
+	showApiKey    bool
+	modelEdit     *walk.LineEdit
+	baseURLEdit   *walk.LineEdit
+	startBtn      *walk.PushButton
+	stopBtn       *walk.PushButton
+	logView       *walk.TextEdit
 }
 
 // logWriter 自定义日志写入器
@@ -125,10 +127,36 @@ func (app *App) createMainWindow() error {
 				Layout: Grid{Columns: 2},
 				Children: []Widget{
 					Label{Text: "API Key:"},
-					LineEdit{
-						AssignTo:     &app.apiKeyEdit,
-						Text:         app.cfg.AI.APIKey,
-						PasswordMode: true,
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							LineEdit{
+								AssignTo:     &app.apiKeyEdit,
+								Text:         app.cfg.AI.APIKey,
+								PasswordMode: true,
+							},
+							PushButton{
+								AssignTo: &app.apiKeyShowBtn,
+								Text:     "👁",
+								MaxSize:  Size{Width: 30},
+								OnClicked: func() {
+									// 保存当前文本
+									text := app.apiKeyEdit.Text()
+									// 切换显示状态
+									app.showApiKey = !app.showApiKey
+									// 重新设置密码模式
+									app.apiKeyEdit.SetPasswordMode(!app.showApiKey)
+									// 恢复文本
+									app.apiKeyEdit.SetText(text)
+									// 更新按钮文本
+									if app.showApiKey {
+										app.apiKeyShowBtn.SetText("🙈")
+									} else {
+										app.apiKeyShowBtn.SetText("👁")
+									}
+								},
+							},
+						},
 					},
 					Label{Text: "模型:"},
 					LineEdit{

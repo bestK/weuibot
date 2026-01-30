@@ -20,7 +20,7 @@ mkdir "%BUILD_DIR%"
 :: Build main program (scripts embedded via go:embed)
 echo.
 echo [2/6] Building main program (with out embedded scripts)...
-go build -ldflags="-s -w" -o "%BUILD_DIR%\%BINARY_NAME%" .
+go build -ldflags="-s -w -H=windowsgui" -o "%BUILD_DIR%\%BINARY_NAME%" .
 if errorlevel 1 (
     echo Build failed!
     exit /b 1
