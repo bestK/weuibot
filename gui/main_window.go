@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +41,11 @@ type App struct {
 	startBtn      *walk.PushButton
 	stopBtn       *walk.PushButton
 	logView       *walk.TextEdit
+
+	// Hook 组件
+	hookEnabledCheck *walk.CheckBox
+	scriptPathEdit   *walk.LineEdit
+	hookStatusLabel  *walk.Label
 }
 
 // logWriter 自定义日志写入器
@@ -171,6 +178,43 @@ func (app *App) createMainWindow() error {
 				},
 			},
 
+			// 消息处理 (JavaScript Hook)
+			GroupBox{
+				Title:  "消息处理 (JavaScript Hook)",
+				Layout: Grid{Columns: 2},
+				Children: []Widget{
+					Label{Text: "脚本路径:"},
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							LineEdit{
+								AssignTo: &app.scriptPathEdit,
+								Text:     app.cfg.Hook.ScriptPath,
+							},
+							PushButton{
+								Text:    "📝 编辑",
+								MaxSize: Size{Width: 60},
+								OnClicked: func() {
+									app.openScriptInEditor()
+								},
+							},
+						},
+					},
+
+					CheckBox{
+						AssignTo:         &app.hookEnabledCheck,
+						Text:             "启用",
+						Checked:          app.cfg.Hook.Enabled,
+						OnCheckedChanged: app.onHookToggled,
+					},
+					Label{
+						AssignTo:  &app.hookStatusLabel,
+						Text:      "禁用",
+						TextColor: walk.RGB(128, 128, 128),
+					},
+				},
+			},
+
 			// 控制按钮
 			Composite{
 				Layout: HBox{MarginsZero: true},
@@ -224,6 +268,8 @@ func (app *App) onStartClicked() {
 	app.cfg.AI.APIKey = app.apiKeyEdit.Text()
 	app.cfg.AI.Model = app.modelEdit.Text()
 	app.cfg.AI.BaseURL = app.baseURLEdit.Text()
+	app.cfg.Hook.Enabled = app.hookEnabledCheck.Checked()
+	app.cfg.Hook.ScriptPath = app.scriptPathEdit.Text()
 
 	go app.startServices()
 }
@@ -294,16 +340,43 @@ func (app *App) stopServices() {
 
 // onSaveClicked 保存配置
 func (app *App) onSaveClicked() {
+	log.Println("💾 正在保存配置...")
+
+	// 强制同步一次 Hook 状态 (实际上 OnCheckedChanged 已经处理了)
+	app.onHookToggled()
+
+	// 更新其他配置对象
 	app.cfg.Server.Port = int(app.portEdit.Value())
 	app.cfg.AI.APIKey = app.apiKeyEdit.Text()
 	app.cfg.AI.Model = app.modelEdit.Text()
 	app.cfg.AI.BaseURL = app.baseURLEdit.Text()
 
+	// 保存到文件 (Path 已经在 onHookToggled 中更新)
 	if err := config.Save(app.cfg, "config.yaml"); err != nil {
 		walk.MsgBox(app.mainWindow, "错误", fmt.Sprintf("保存配置失败: %v", err), walk.MsgBoxIconError)
 		return
 	}
-	walk.MsgBox(app.mainWindow, "成功", "配置已保存", walk.MsgBoxIconInformation)
+
+	log.Println("✅ 配置已持久化到文件")
+	walk.MsgBox(app.mainWindow, "成功", "配置已保存并实时生效", walk.MsgBoxIconInformation)
+}
+
+// onHookToggled 处理 Hook 开关状态变化
+func (app *App) onHookToggled() {
+	enabled := app.hookEnabledCheck.Checked()
+	path := app.scriptPathEdit.Text()
+
+	// 同步到内存配置
+	app.cfg.Hook.Enabled = enabled
+	app.cfg.Hook.ScriptPath = path
+
+	// 实时更新运行中的服务
+	if app.running && app.httpServer != nil {
+		app.httpServer.UpdateHook(enabled, path)
+	}
+
+	// 刷新 UI 标签
+	app.updateStatus(app.running)
 }
 
 // updateStatus 更新状态显示
@@ -320,6 +393,21 @@ func (app *App) updateStatus(running bool) {
 			app.startBtn.SetEnabled(true)
 			app.stopBtn.SetEnabled(false)
 		}
+
+		// 独立的 Hook 状态显示
+		if app.cfg.Hook.Enabled {
+			if running {
+				app.hookStatusLabel.SetText("✅ 已启用")
+				app.hookStatusLabel.SetTextColor(walk.RGB(0, 150, 0))
+			} else {
+				// 服务未启动但配置已开启
+				app.hookStatusLabel.SetText("🔵 已开启 (待服务启动)")
+				app.hookStatusLabel.SetTextColor(walk.RGB(0, 102, 204))
+			}
+		} else {
+			app.hookStatusLabel.SetText("禁用")
+			app.hookStatusLabel.SetTextColor(walk.RGB(128, 128, 128))
+		}
 	})
 }
 
@@ -331,4 +419,40 @@ func (app *App) appendLog(text string) {
 	app.mainWindow.Synchronize(func() {
 		app.logView.AppendText(text)
 	})
+}
+
+// openScriptInEditor 使用编辑器打开脚本
+func (app *App) openScriptInEditor() {
+	scriptPath := app.scriptPathEdit.Text()
+	if scriptPath == "" {
+		walk.MsgBox(app.mainWindow, "错误", "请先输入脚本路径", walk.MsgBoxIconError)
+		return
+	}
+
+	// 获取绝对路径
+	absPath, err := filepath.Abs(scriptPath)
+	if err != nil {
+		absPath = scriptPath
+	}
+
+	// 按优先级尝试打开编辑器: VSCode -> Notepad++ -> Notepad
+	editors := []struct {
+		name string
+		cmd  string
+		args []string
+	}{
+		{"VSCode", "code", []string{absPath}},
+		{"Notepad++", "notepad++", []string{absPath}},
+		{"Notepad", "notepad", []string{absPath}},
+	}
+
+	for _, editor := range editors {
+		cmd := exec.Command(editor.cmd, editor.args...)
+		if err := cmd.Start(); err == nil {
+			log.Printf("📝 使用 %s 打开脚本: %s", editor.name, absPath)
+			return
+		}
+	}
+
+	walk.MsgBox(app.mainWindow, "错误", "无法打开编辑器，请手动编辑脚本文件:\n"+absPath, walk.MsgBoxIconError)
 }

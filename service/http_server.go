@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,6 +20,7 @@ type Server struct {
 	ahkService     *AhkService
 	cfg            *config.Config
 	webhookHandler *WebhookHandler
+	jsHook         *JSHookService
 }
 
 // Response 统一响应结构
@@ -45,14 +47,24 @@ func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	// 创建 AI 服务
 	aiService := NewAIService(cfg.AI.APIKey, cfg.AI.Model, cfg.AI.BaseURL)
 
+	// 创建 JS Hook 服务 (始终创建，由 Enabled 控制运行时生效)
+	jsHook := NewJSHookService(cfg.Hook.ScriptPath, ahkService)
+	jsHook.SetEnabled(cfg.Hook.Enabled)
+	if cfg.Hook.Enabled {
+		if err := jsHook.Load(); err != nil {
+			log.Printf("⚠️ 加载 JS Hook 脚本失败: %v", err)
+		}
+	}
+
 	// 创建 Webhook 处理器
-	webhookHandler := NewWebhookHandler(ahkService, aiService)
+	webhookHandler := NewWebhookHandler(ahkService, aiService, jsHook)
 
 	s := &Server{
 		app:            app,
 		ahkService:     ahkService,
 		cfg:            cfg,
 		webhookHandler: webhookHandler,
+		jsHook:         jsHook,
 	}
 
 	s.registerRoutes()
@@ -62,6 +74,39 @@ func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 // Start 启动服务器
 func (s *Server) Start() error {
 	return s.app.Listen(fmt.Sprintf(":%d", s.cfg.Server.Port))
+}
+
+// UpdateHook 实时更新 Hook 配置
+func (s *Server) UpdateHook(enabled bool, scriptPath string) {
+	if s.jsHook == nil {
+		return
+	}
+
+	oldEnabled := s.jsHook.IsEnabled()
+	oldPath := s.cfg.Hook.ScriptPath
+
+	s.jsHook.SetEnabled(enabled)
+	s.jsHook.SetScriptPath(scriptPath)
+
+	if enabled {
+		// 如果原本未启用，或者脚本路径变了，尝试加载
+		if !oldEnabled || scriptPath != oldPath {
+			log.Printf("🔄 正在加载 JS Hook: %s", scriptPath)
+			if err := s.jsHook.Load(); err != nil {
+				log.Printf("⚠️ 实时加载 JS Hook 失败: %v", err)
+			}
+		} else {
+			log.Println("✅ JS Hook 已启用 (已在内存中)")
+		}
+	} else {
+		if oldEnabled {
+			log.Println("⚪ JS Hook 已停用")
+		}
+	}
+
+	// 最后更新配置对象
+	s.cfg.Hook.Enabled = enabled
+	s.cfg.Hook.ScriptPath = scriptPath
 }
 
 // bearerAuth Bearer Token 认证中间件

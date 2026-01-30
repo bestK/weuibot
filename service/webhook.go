@@ -42,13 +42,15 @@ type Contents struct {
 type WebhookHandler struct {
 	ahkService *AhkService
 	aiService  *AIService
+	jsHook     *JSHookService
 }
 
 // NewWebhookHandler 创建 Webhook 处理器
-func NewWebhookHandler(ahkService *AhkService, aiService *AIService) *WebhookHandler {
+func NewWebhookHandler(ahkService *AhkService, aiService *AIService, jsHook *JSHookService) *WebhookHandler {
 	return &WebhookHandler{
 		ahkService: ahkService,
 		aiService:  aiService,
+		jsHook:     jsHook,
 	}
 }
 
@@ -96,7 +98,37 @@ func (h *WebhookHandler) processMessages(req WebhookMessage) {
 func (h *WebhookHandler) processMessage(msg Message, talker string) {
 	log.Printf("💬 处理消息: sender=%s, content=%s", msg.SenderName, msg.Content)
 
-	// 使用 AI 分析并生成回复
+	// 确定回复目标
+	target := talker
+	if target == "" {
+		target = msg.SenderName
+	}
+
+	// 1. 优先使用 JS Hook 处理
+	if h.jsHook != nil && h.jsHook.IsEnabled() {
+		result, err := h.jsHook.ProcessMessage(msg)
+		if err != nil {
+			log.Printf("⚠️ JS Hook 处理失败: %v", err)
+		} else if result != nil {
+			if result.Skip {
+				log.Printf("⏭️ JS Hook 跳过消息")
+				return
+			}
+			if result.Reply != "" {
+				log.Printf("📜 JS Hook 回复: %s", result.Reply)
+				h.sendReply(target, result.Reply)
+				return
+			}
+			if !result.UseAI {
+				// 没有明确指定使用 AI，也没有回复内容，跳过
+				return
+			}
+			// result.UseAI == true，继续使用 AI 处理
+			log.Printf("🔄 JS Hook 转交 AI 处理")
+		}
+	}
+
+	// 2. 使用 AI 分析并生成回复
 	reply, err := h.aiService.AnalyzeAndReply(msg.SenderName, msg.Content)
 	if err != nil {
 		log.Printf("❌ AI 分析失败: %v", err)
@@ -104,14 +136,11 @@ func (h *WebhookHandler) processMessage(msg Message, talker string) {
 	}
 
 	log.Printf("🤖 AI 回复: %s", reply)
+	h.sendReply(target, reply)
+}
 
-	// 确定回复目标
-	// 如果是群聊，使用群名(talker)；如果是私聊，使用发送者名称
-	target := talker
-	if target == "" {
-		target = msg.SenderName
-	}
-
+// sendReply 发送回复消息
+func (h *WebhookHandler) sendReply(target, reply string) {
 	// 处理换行符，避免 AHK 脚本执行失败
 	reply = strings.ReplaceAll(reply, "\n", " ")
 	reply = strings.ReplaceAll(reply, "\r", "")

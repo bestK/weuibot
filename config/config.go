@@ -11,6 +11,7 @@ type Config struct {
 	Server ServerConfig `yaml:"server"`
 	Auth   AuthConfig   `yaml:"auth"`
 	AI     AIConfig     `yaml:"ai"`
+	Hook   HookConfig   `yaml:"hook"`
 }
 
 // ServerConfig 服务器配置
@@ -31,6 +32,12 @@ type AIConfig struct {
 	BaseURL  string `yaml:"base_url"` // API 地址 (可选，默认 OpenAI 官方)
 }
 
+// HookConfig 消息钩子配置
+type HookConfig struct {
+	Enabled    bool   `yaml:"enabled"`     // 是否启用 JS Hook
+	ScriptPath string `yaml:"script_path"` // 脚本文件路径
+}
+
 // DefaultConfig 返回默认配置
 func DefaultConfig() *Config {
 	return &Config{
@@ -45,6 +52,10 @@ func DefaultConfig() *Config {
 			APIKey:   "",
 			Model:    "gpt-3.5-turbo",
 			BaseURL:  "https://api.openai.com/v1",
+		},
+		Hook: HookConfig{
+			Enabled:    false,
+			ScriptPath: "scripts/hook.js",
 		},
 	}
 }
