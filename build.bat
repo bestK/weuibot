@@ -70,9 +70,19 @@ if exist "plugins\autohotkey\%WORKER_NAME%" (
     echo     Skipped - file not found
 )
 
+:: Copy Scripts folder
+echo.
+echo [7/8] Copying Scripts folder...
+if exist "scripts\" (
+    xcopy /E /I /Y /Q "scripts" "%BUILD_DIR%\scripts" >nul
+    echo     Done: scripts/
+) else (
+    echo     Skipped - scripts folder not found
+)
+
 :: UPX compress
 echo.
-echo [7/8] UPX compressing...
+echo [8/8] UPX compressing...
 where upx >nul 2>&1
 if errorlevel 1 (
     echo     Skipped - upx not found in PATH
@@ -92,7 +102,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [8/8] Complete!
+echo Complete!
 echo.
 echo ========================================
 echo   Build Success!
@@ -102,6 +112,8 @@ echo.
 echo Structure:
 echo   %BUILD_DIR%\
 echo   +-- %BINARY_NAME%
+echo   +-- config.yaml
+echo   +-- scripts\
 echo   +-- plugins\autohotkey\
 echo       +-- AutoHotkey64.dll
 echo       +-- %WORKER_NAME%
