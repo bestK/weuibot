@@ -67,3 +67,12 @@ func Load(path string) (*Config, error) {
 
 	return cfg, nil
 }
+
+// Save 保存配置到文件
+func Save(cfg *Config, path string) error {
+	data, err := yaml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0644)
+}
