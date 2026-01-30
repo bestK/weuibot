@@ -200,17 +200,23 @@ func (app *App) createMainWindow() error {
 							},
 						},
 					},
-
-					CheckBox{
-						AssignTo:         &app.hookEnabledCheck,
-						Text:             "启用",
-						Checked:          app.cfg.Hook.Enabled,
-						OnCheckedChanged: app.onHookToggled,
-					},
-					Label{
-						AssignTo:  &app.hookStatusLabel,
-						Text:      "禁用",
-						TextColor: walk.RGB(128, 128, 128),
+					Label{Text: ""},
+					Composite{
+						Layout: HBox{MarginsZero: true, Spacing: 5},
+						Children: []Widget{
+							CheckBox{
+								AssignTo:         &app.hookEnabledCheck,
+								Text:             "Hook",
+								Checked:          app.cfg.Hook.Enabled,
+								OnCheckedChanged: app.onHookToggled,
+							},
+							HSpacer{Size: 10},
+							Label{
+								AssignTo:  &app.hookStatusLabel,
+								Text:      "禁用",
+								TextColor: walk.RGB(128, 128, 128),
+							},
+						},
 					},
 				},
 			},
