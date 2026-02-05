@@ -116,6 +116,32 @@ SwitchToContact(contactName) {
 }
 
 /**
+ * 切换到目标联系人聊天窗口
+ * @param contactName 联系人名称
+ * @return 是否成功切换
+ */
+SwitchToContactV2(contactName) {
+    ; 第一步：先搜索并点击文件传输助手，确保聊天输入框获得焦点
+    Send("^f")
+    Sleep(200) ; 等待搜索框出现
+
+    if !PasteText(contactName) {
+        return false
+    }
+
+    Sleep(500)
+
+    Send("{Enter}")
+    Sleep(800)
+    ; 取消聚焦微信窗口
+    WinMinimize("ahk_exe Weixin.exe")
+    ; 激活微信窗口
+    WinActivate("ahk_exe Weixin.exe")
+
+    return true
+}
+
+/**
  * 发送内容到目标联系人
  * @param targetContact 目标联系人名称
  * @param message 可选，要发送的文本消息
@@ -130,7 +156,7 @@ SendToContact(targetContact, message := "", filePath := "") {
     }
 
     ; 切换到目标联系人
-    if !SwitchToContact(targetContact) {
+    if !SwitchToContactV2(targetContact) {
         return _FailStruct(, "切换到目标联系人失败")
     }
 
@@ -230,5 +256,5 @@ SendText(targetContact, message) {
     return _Return(_SuccessStruct(ret))
 }
 
-; SendText("momo", "asdad")
+; SendText("文件传输助手", "asdad")
 ; SendFile("momo", "E:\\Temp\\weuibot_download_292578880.png")
