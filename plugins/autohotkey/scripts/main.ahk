@@ -1,7 +1,6 @@
 #Requires AutoHotkey v2.0
-#Include .\lib\jsongo.v2.ahk
-#Include .\lib\UIA.ahk
-#Include .\lib\pingyin.ahk
+#Include lib\jsongo.v2.ahk
+#Include lib\pingyin.ahk
 
 _RETURN_PTR := 0
 
@@ -268,141 +267,6 @@ SendText(targetContact, message) {
 ; ==================== @ 列表功能 ====================
 
 /**
- * 获取微信主窗口的 UIA 元素
- * @return UIA 元素对象，失败返回 0
- */
-GetWeChatElement() {
-    hwnd := WinExist("ahk_exe Weixin.exe")
-    if !hwnd
-        return 0
-    try {
-        return UIA.ElementFromHandle(hwnd)
-    } catch {
-        return 0
-    }
-}
-
-/**
- * 获取 @联系人菜单的 UIA 元素
- * ChatContactMenu 是微信 @人时弹出的候选菜单窗口类名
- * @param timeout 等待菜单出现的超时时间（毫秒），默认 2000
- * @return @菜单的 UIA 元素，未找到返回 0
- */
-GetAtContactMenu(timeout := 2000) {
-    startTime := A_TickCount
-    Print("[GetAtContactMenu] 开始查找, timeout=" . timeout)
-
-    ; 获取微信主窗口
-    mainHwnd := WinExist("ahk_exe Weixin.exe")
-    if !mainHwnd {
-        Print("[GetAtContactMenu] 微信主窗口不存在")
-        return 0
-    }
-
-    while (A_TickCount - startTime < timeout) {
-        ; 方法1：按窗口类名查找弹出菜单
-        menuHwnd := WinExist("ahk_class Qt51514QWindowToolSaveBits")
-        if !menuHwnd
-            menuHwnd := WinExist("ahk_class ChatContactMenu")
-
-        if menuHwnd {
-            Print("[GetAtContactMenu] 通过窗口类名找到, hwnd=" . menuHwnd)
-            try {
-                menuEl := UIA.ElementFromHandle(menuHwnd)
-                if menuEl {
-                    Print("[GetAtContactMenu] 成功获取 UIA 元素, Type=" . menuEl.Type)
-                    return menuEl
-                } else {
-                    Print("[GetAtContactMenu] UIA.ElementFromHandle 返回空")
-                }
-            } catch as err {
-                Print("[GetAtContactMenu] UIA 异常: " . err.Message)
-            }
-        }
-
-        ; 方法2：在主窗口中按 AutomationId 查找
-        try {
-            mainEl := UIA.ElementFromHandle(mainHwnd)
-            if mainEl {
-                menuEl := mainEl.FindElement({ AutomationId: "MentionPopover" }, 2)
-                if menuEl {
-                    Print("[GetAtContactMenu] 通过 AutomationId 找到 MentionPopover")
-                    return menuEl
-                }
-            }
-        } catch as e {
-            ; FindElement 未找到时会抛异常，忽略
-        }
-
-        Sleep(50)
-    }
-
-    Print("[GetAtContactMenu] 超时未找到菜单, 耗时=" . (A_TickCount - startTime) . "ms")
-    return 0
-}
-
-/**
- * 调试函数：递归遍历 UIA 元素树（使用 TreeWalker）
- * @param el UIA 元素
- * @param depth 当前深度
- * @param maxDepth 最大深度
- */
-DumpUIAElement(el, depth := 0, maxDepth := 5) {
-    if depth > maxDepth
-        return
-
-    try {
-        indent := ""
-        loop depth
-            indent .= "  "
-
-        ; 获取元素信息
-        typeName := ""
-        name := ""
-        className := ""
-        automationId := ""
-
-        try typeName := el.Type
-        try name := el.Name
-        try className := el.ClassName
-        try automationId := el.AutomationId
-
-        Print(indent . "Type=" . typeName . ", Name=" . name . ", Class=" . className . ", AutomationId=" .
-            automationId)
-
-        ; 方法1：尝试 GetChildren
-        try {
-            children := el.GetChildren()
-            if children.Length > 0 {
-                Print(indent . "  (GetChildren 返回 " . children.Length . " 个子元素)")
-                for child in children {
-                    DumpUIAElement(child, depth + 1, maxDepth)
-                }
-                return
-            }
-        }
-
-        ; 方法2：使用 TreeWalker
-        try {
-            walker := UIA.CreateTreeWalker(UIA.TrueCondition)
-            child := walker.GetFirstChildElement(el)
-            childCount := 0
-            while child {
-                childCount++
-                DumpUIAElement(child, depth + 1, maxDepth)
-                child := walker.GetNextSiblingElement(child)
-            }
-            if childCount > 0
-                Print(indent . "  (TreeWalker 返回 " . childCount . " 个子元素)")
-        } catch as e {
-            Print(indent . "  (TreeWalker 异常: " . e.Message . ")")
-        }
-    } catch as err {
-        Print("[DumpUIAElement] 异常: " . err.Message)
-    }
-}
-
-/**
  * 从 @菜单中选择成员（使用键盘操作）
  * @param timeout 等待菜单的超时时间（毫秒）
  * @return 是否成功选中
@@ -624,12 +488,7 @@ SendTextWithAt(text) {
     ; 发送消息
     Send("{Enter}")
 
-    if successCount = mentions.Length
-        return _Return(_SuccessStruct(successCount, "成功发送，@了" . successCount . "人"))
-    else if successCount > 0
-        return _Return(_SuccessStruct(successCount, "部分成功，@了" . successCount . "/" . mentions.Length . "人"))
-    else
-        return _Return(_FailStruct(, "消息已发送，但未能@任何人"))
+    return _Return(_SuccessStruct(successCount))
 }
 
 ; result := SendText("测试群", "今天你去值班 @momo 明天是@`"Jelly Bean`"")
