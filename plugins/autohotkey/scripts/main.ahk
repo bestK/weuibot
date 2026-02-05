@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
-#Include jsongo.v2.ahk
+#Include .\lib\jsongo.v2.ahk
+#Include .\lib\UIA.ahk
 
 _RETURN_PTR := 0
 
@@ -16,19 +17,17 @@ _Return(value) {
 
 ; 定义统一返回结构
 _SuccessStruct(value := "", message := "success") {
-
-    data := {}
+    data := Map()
     data["code"] := 200
     data["data"] := value
     data["message"] := message
-
     return data
 }
 
-_FailStruct(value := {}, message := "fail") {
-    data := {}
+_FailStruct(value := "", message := "fail") {
+    data := Map()
     data["code"] := 400
-    data["data"] := {}
+    data["data"] := value
     data["message"] := message
     return data
 }
@@ -135,6 +134,7 @@ SwitchToContactV2(contactName) {
     Sleep(800)
     ; 取消聚焦微信窗口
     WinMinimize("ahk_exe Weixin.exe")
+    Sleep(500)
     ; 激活微信窗口
     WinActivate("ahk_exe Weixin.exe")
 
