@@ -418,7 +418,7 @@ SendTextWithAt(text) {
         ; 没有 @提及，直接发送
         PasteText(text)
         Send("{Enter}")
-        return _Return(_SuccessStruct(0, "消息已发送（无@提及）"))
+        return _Return(_SuccessStruct())
     }
 
     ; 按 @分割文本，逐段处理
