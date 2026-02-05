@@ -632,5 +632,5 @@ SendTextWithAt(text) {
         return _Return(_FailStruct(, "消息已发送，但未能@任何人"))
 }
 
-result := SendText("测试群", "今天你去值班 @momo 明天是@`"Jelly Bean`"")
-Print("结果: " . jsongo.Stringify(result))
+; result := SendText("测试群", "今天你去值班 @momo 明天是@`"Jelly Bean`"")
+; Print("结果: " . jsongo.Stringify(result))
