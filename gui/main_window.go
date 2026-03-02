@@ -3,7 +3,6 @@ package gui
 import (
 	"context"
 	"fmt"
-	"log"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"time"
 
 	"github.com/bestk/weuibot/config"
+	"github.com/bestk/weuibot/pkg/logger"
 	"github.com/bestk/weuibot/service"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
@@ -84,9 +84,10 @@ func Run() {
 		return
 	}
 
-	// 设置日志输出（在窗口创建后）
-	log.SetOutput(&logWriter{app: app})
-	log.SetFlags(log.Ltime)
+	// 注册 GUI Writer，必须在 Init 之前
+	logger.AddWriter(&logWriter{app: app})
+	// 初始化统一日志器
+	logger.Init(cfg.Log)
 
 	app.mainWindow.Run()
 }
@@ -290,19 +291,19 @@ func (app *App) startServices() {
 	// 初始化 AHK 服务
 	app.ahkService = service.NewAhkService()
 	if err := app.ahkService.Startup(app.ctx); err != nil {
-		log.Printf("❌ 启动 AHK 服务失败: %v", err)
+		logger.Error().Err(err).Msg("❌ 启动 AHK 服务失败")
 		app.updateStatus(false)
 		return
 	}
-	log.Println("✅ AHK 服务已启动")
+	logger.Info().Msg("✅ AHK 服务已启动")
 
 	// 启动 HTTP 服务
 	app.httpServer = service.NewServer(app.ahkService, app.cfg)
 	go func() {
-		log.Printf("🌐 HTTP 服务启动于端口 %d", app.cfg.Server.Port)
+		logger.Info().Msgf("🌐 HTTP 服务启动于端口 %d", app.cfg.Server.Port)
 		if err := app.httpServer.Start(); err != nil {
 			if !strings.Contains(err.Error(), "Server closed") {
-				log.Printf("❌ HTTP 服务错误: %v", err)
+					logger.Error().Err(err).Msg("❌ HTTP 服务错误")
 			}
 		}
 	}()
@@ -312,7 +313,7 @@ func (app *App) startServices() {
 	app.mu.Unlock()
 
 	app.updateStatus(true)
-	log.Println("🚀 所有服务已启动")
+	logger.Info().Msg("🚀 所有服务已启动")
 }
 
 // onStopClicked 停止服务
@@ -329,7 +330,14 @@ func (app *App) onStopClicked() {
 
 // stopServices 停止后台服务
 func (app *App) stopServices() {
-	log.Println("⏹️ 正在停止服务...")
+	logger.Info().Msg("⏹️ 正在停止服务...")
+
+	// 停止 HTTP 服务器（释放端口）
+	if app.httpServer != nil {
+		if err := app.httpServer.Stop(); err != nil {
+			logger.Warn().Err(err).Msg("停止 HTTP 服务器失败")
+		}
+	}
 
 	app.mu.Lock()
 	if app.cancel != nil {
@@ -342,12 +350,12 @@ func (app *App) stopServices() {
 	time.Sleep(500 * time.Millisecond)
 
 	app.updateStatus(false)
-	log.Println("⏹️ 所有服务已停止")
+	logger.Info().Msg("⏹️ 所有服务已停止")
 }
 
 // onSaveClicked 保存配置
 func (app *App) onSaveClicked() {
-	log.Println("💾 正在保存配置...")
+	logger.Info().Msg("💾 正在保存配置...")
 
 	// 强制同步一次 Hook 状态 (实际上 OnCheckedChanged 已经处理了)
 	app.onHookToggled()
@@ -364,7 +372,7 @@ func (app *App) onSaveClicked() {
 		return
 	}
 
-	log.Println("✅ 配置已持久化到文件")
+	logger.Info().Msg("✅ 配置已持久化到文件")
 	walk.MsgBox(app.mainWindow, "成功", "配置已保存并实时生效", walk.MsgBoxIconInformation)
 }
 
@@ -457,7 +465,7 @@ func (app *App) openScriptInEditor() {
 		cmd := exec.Command(editor.cmd, editor.args...)
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 		if err := cmd.Start(); err == nil {
-			log.Printf("📝 使用 %s 打开脚本: %s", editor.name, absPath)
+			logger.Info().Msgf("📝 使用 %s 打开脚本: %s", editor.name, absPath)
 			return
 		}
 	}
