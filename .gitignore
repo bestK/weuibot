@@ -6,3 +6,4 @@ build/
 plugins/autohotkey/worker.exe
 weuibot.exe
 .ace-tool/
+logs/
