@@ -3,12 +3,12 @@ package service
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/bestk/weuibot/pkg/logger"
 	"github.com/dop251/goja"
 	"github.com/fsnotify/fsnotify"
 	"github.com/go-resty/resty/v2"
@@ -113,7 +113,7 @@ func (s *JSHookService) Load() error {
 	s.onMessage = onMessage
 	s.loaded = true
 	s.lastError = ""
-	log.Printf("✅ JS Hook 脚本已加载: %s", absPath)
+	logger.Info().Str("path", absPath).Msg("✅ JS Hook 脚本已加载")
 
 	// 设置文件监听
 	go s.watchFile(absPath)
@@ -129,7 +129,7 @@ func (s *JSHookService) watchFile(filePath string) {
 	}
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
-		log.Printf("⚠️ 无法创建文件监听器: %v", err)
+		logger.Warn().Err(err).Msg("无法创建文件监听器")
 		s.mu.Unlock()
 		return
 	}
@@ -139,7 +139,7 @@ func (s *JSHookService) watchFile(filePath string) {
 	defer watcher.Close()
 
 	if err := watcher.Add(filePath); err != nil {
-		log.Printf("⚠️ 无法监听脚本文件: %v", err)
+		logger.Warn().Err(err).Str("path", filePath).Msg("无法监听脚本文件")
 		return
 	}
 
@@ -153,16 +153,16 @@ func (s *JSHookService) watchFile(filePath string) {
 			if event.Has(fsnotify.Write) || event.Has(fsnotify.Rename) {
 				// 延迟一小会儿，等待文件写入完成
 				time.Sleep(100 * time.Millisecond)
-				log.Printf("🔄 检测到脚本更改，正在自动重载: %s", filePath)
+				logger.Info().Str("path", filePath).Msg("🔄 检测到脚本更改，正在自动重载")
 				if err := s.Reload(); err != nil {
-					log.Printf("⚠️ 脚本重载失败: %v", err)
+					logger.Warn().Err(err).Msg("脚本重载失败")
 				}
 			}
 		case err, ok := <-watcher.Errors:
 			if !ok {
 				return
 			}
-			log.Printf("⚠️ 文件监听错误: %v", err)
+			logger.Warn().Err(err).Msg("文件监听错误")
 		}
 	}
 }
@@ -231,7 +231,7 @@ func (s *JSHookService) registerBuiltins() {
 		for i, arg := range call.Arguments {
 			args[i] = arg.Export()
 		}
-		log.Printf("[JS] %v", args)
+		logger.Info().Msgf("[JS] %v", args)
 		return goja.Undefined()
 	})
 	s.vm.Set("console", console)
@@ -242,7 +242,7 @@ func (s *JSHookService) registerBuiltins() {
 		for i, arg := range call.Arguments {
 			args[i] = arg.Export()
 		}
-		log.Printf("[JS] %v", args)
+		logger.Info().Msgf("[JS] %v", args)
 		return goja.Undefined()
 	})
 

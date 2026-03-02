@@ -2,16 +2,15 @@ package service
 
 import (
 	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/bestk/weuibot/config"
+	"github.com/bestk/weuibot/pkg/logger"
 	"github.com/bestk/weuibot/utils"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/logger"
 )
 
 // Server HTTP 服务器
@@ -42,7 +41,7 @@ type SendMessageRequest struct {
 // NewServer 创建 HTTP 服务器
 func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	app := fiber.New()
-	app.Use(logger.New())
+	app.Use(logger.FiberMiddleware(cfg.Log.LogRequest))
 
 	// 创建 AI 服务
 	aiService := NewAIService(cfg.AI.APIKey, cfg.AI.Model, cfg.AI.BaseURL)
@@ -52,7 +51,7 @@ func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	jsHook.SetEnabled(cfg.Hook.Enabled)
 	if cfg.Hook.Enabled {
 		if err := jsHook.Load(); err != nil {
-			log.Printf("⚠️ 加载 JS Hook 脚本失败: %v", err)
+			logger.Warn().Err(err).Msg("加载 JS Hook 脚本失败")
 		}
 	}
 
@@ -76,6 +75,11 @@ func (s *Server) Start() error {
 	return s.app.Listen(fmt.Sprintf(":%d", s.cfg.Server.Port))
 }
 
+// Stop 停止服务器
+func (s *Server) Stop() error {
+	return s.app.Shutdown()
+}
+
 // UpdateHook 实时更新 Hook 配置
 func (s *Server) UpdateHook(enabled bool, scriptPath string) {
 	if s.jsHook == nil {
@@ -91,16 +95,16 @@ func (s *Server) UpdateHook(enabled bool, scriptPath string) {
 	if enabled {
 		// 如果原本未启用，或者脚本路径变了，尝试加载
 		if !oldEnabled || scriptPath != oldPath {
-			log.Printf("🔄 正在加载 JS Hook: %s", scriptPath)
+			logger.Info().Str("path", scriptPath).Msg("🔄 正在加载 JS Hook")
 			if err := s.jsHook.Load(); err != nil {
-				log.Printf("⚠️ 实时加载 JS Hook 失败: %v", err)
+				logger.Warn().Err(err).Msg("实时加载 JS Hook 失败")
 			}
 		} else {
-			log.Println("✅ JS Hook 已启用 (已在内存中)")
+			logger.Info().Msg("✅ JS Hook 已启用 (已在内存中)")
 		}
 	} else {
 		if oldEnabled {
-			log.Println("⚪ JS Hook 已停用")
+			logger.Info().Msg("⚪ JS Hook 已停用")
 		}
 	}
 

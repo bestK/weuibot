@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +22,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/bestk/weuibot/pkg/logger"
 	"github.com/bestk/weuibot/utils"
 )
 
@@ -142,12 +142,12 @@ func (s *AhkService) startWorkerProcessLocked() error {
 	workerPath := filepath.Join(cwd, "plugins", "autohotkey", "worker.exe")
 
 	if _, err := os.Stat(workerPath); os.IsNotExist(err) {
-		log.Printf("⚠️ worker.exe 不存在，回退到直接 DLL 模式: %s", workerPath)
+		logger.Warn().Str("path", workerPath).Msg("⚠️ worker.exe 不存在，回退到直接 DLL 模式")
 		s.useWorkerProcess = false
 		return s.InitEngine()
 	}
 
-	log.Printf("🚀 启动 AHK Worker 进程: %s", workerPath)
+	logger.Info().Str("path", workerPath).Msg("🚀 启动 AHK Worker 进程")
 
 	// 创建子进程
 	s.workerCmd = exec.Command(workerPath)
@@ -190,7 +190,7 @@ func (s *AhkService) startWorkerProcessLocked() error {
 		return fmt.Errorf("worker 初始化失败: %s", readyResp.Error)
 	}
 
-	log.Printf("✅ AHK Worker 进程已就绪 (PID: %d)", s.workerCmd.Process.Pid)
+	logger.Info().Int("pid", s.workerCmd.Process.Pid).Msg("✅ AHK Worker 进程已就绪")
 	s.started = true
 
 	// 监控子进程
@@ -207,9 +207,9 @@ func (s *AhkService) monitorWorkerProcess() {
 
 	err := s.workerCmd.Wait()
 	if err != nil {
-		log.Printf("⚠️ AHK Worker 进程异常退出: %v", err)
+		logger.Warn().Err(err).Msg("⚠️ AHK Worker 进程异常退出")
 	} else {
-		log.Printf("👋 AHK Worker 进程正常退出")
+		logger.Info().Msg("👋 AHK Worker 进程正常退出")
 	}
 
 	s.workerMutex.Lock()
@@ -323,7 +323,7 @@ func (s *AhkService) readWorkerResponseLocked() (*WorkerResponse, error) {
 
 // restartWorkerProcess 重启 worker 进程
 func (s *AhkService) restartWorkerProcess() error {
-	log.Printf("正在重启 AHK Worker 进程...")
+	logger.Info().Msg("正在重启 AHK Worker 进程...")
 	s.workerMutex.Lock()
 	defer s.workerMutex.Unlock()
 
@@ -342,7 +342,7 @@ func (s *AhkService) GetAhkDllPath() (string, error) {
 		"autohotkey",
 		"AutoHotkey64.dll",
 	)
-	log.Printf("使用 AHK DLL: %s (当前系统架构: %s)", dllPath, runtime.GOARCH)
+	logger.Debug().Str("path", dllPath).Str("arch", runtime.GOARCH).Msg("使用 AHK DLL")
 
 	// 检查 DLL 文件是否存在
 	if _, err := os.Stat(dllPath); os.IsNotExist(err) {
@@ -367,20 +367,20 @@ func (s *AhkService) GetScriptsPath() (string, error) {
 // 初始化 AHK 引擎（直接 DLL 模式）
 func (s *AhkService) InitEngine() error {
 	if s.started {
-		log.Printf("AHK 引擎已初始化")
+		logger.Info().Msg("AHK 引擎已初始化")
 		return nil
 	}
 
 	// 获取 DLL 和脚本路径
 	dllPath, err := s.GetAhkDllPath()
 	if err != nil {
-		log.Printf("获取 AHK DLL 路径失败: %v", err)
+		logger.Error().Err(err).Msg("获取 AHK DLL 路径失败")
 		return err
 	}
 
 	scriptDir, err := s.GetScriptsPath()
 	if err != nil {
-		log.Printf("获取 AHK 脚本路径失败: %v", err)
+		logger.Error().Err(err).Msg("获取 AHK 脚本路径失败")
 		return err
 	}
 
@@ -416,7 +416,7 @@ func (s *AhkService) InitEngine() error {
 	}
 
 	s.started = true
-	log.Printf("🚀 AHK 引擎初始化成功")
+	logger.Info().Msg("🚀 AHK 引擎初始化成功")
 	return nil
 }
 
@@ -613,7 +613,7 @@ func (s *AhkService) ClearHandleCache() (*AhkResponse, error) {
 
 // 执行 AutoHotkey 脚本（核心方法）
 func (s *AhkService) ExecuteScript(command string) (ret string, err error) {
-	// log.Printf("cmd=%s", command)
+	// logger.Debug().Str("cmd", command).Msg("")
 
 	// 参数验证
 	if command == "" {
@@ -655,10 +655,10 @@ func (s *AhkService) executeViaWorker(command string) (string, error) {
 	resp, err := s.sendWorkerCommand(req)
 	if err != nil {
 		// Worker 可能已崩溃，尝试重启（后台）
-		log.Printf("Worker 通信失败，后台重启: %v", err)
+		logger.Warn().Err(err).Msg("Worker 通信失败，后台重启")
 		go func() {
 			if restartErr := s.restartWorkerProcess(); restartErr != nil {
-				log.Printf("Worker 重启失败: %v", restartErr)
+				logger.Error().Err(restartErr).Msg("Worker 重启失败")
 			}
 		}()
 		// 不重试相同命令（可能是非法代码导致的崩溃），直接返回错误
@@ -669,7 +669,7 @@ func (s *AhkService) executeViaWorker(command string) (string, error) {
 		return "", fmt.Errorf("%s", resp.Error)
 	}
 
-	// log.Printf("ret=%s", resp.Result)
+	// logger.Debug().Str("ret", resp.Result).Msg("")
 	return resp.Result, nil
 }
 
@@ -690,7 +690,7 @@ func (s *AhkService) executeViaDLL(command string) (ret string, err error) {
 		// 捕获 Go 层面的 panic
 		defer func() {
 			if r := recover(); r != nil {
-				log.Printf(" goroutine 发生 panic: %v, cmd=%s", r, command)
+					logger.Error().Msgf("goroutine 发生 panic: %v, cmd=%s", r, command)
 				resultChan <- result{"", fmt.Errorf("执行 AHK 脚本时发生 panic: %v", r)}
 			}
 		}()
@@ -770,7 +770,7 @@ _RETURN_PTR := %d
 			0,
 		)
 		if err != nil && err.(syscall.Errno) != 0 {
-			log.Printf(" newThread.Call 失败: %v", err)
+			logger.Error().Err(err).Msg("newThread.Call 失败")
 			resultChan <- result{"", fmt.Errorf("调用 newThread 失败: %v", err)}
 			return
 		}
@@ -781,7 +781,7 @@ _RETURN_PTR := %d
 			return
 		}
 
-		// log.Printf("ret=%s", ret)
+		// logger.Debug().Str("ret", ret).Msg("")
 		resultChan <- result{ret, nil}
 	}()
 
@@ -789,26 +789,26 @@ _RETURN_PTR := %d
 	select {
 	case res := <-resultChan:
 		if res.err != nil {
-			log.Printf("执行失败=%v", res.err)
+			logger.Error().Err(res.err).Msg("执行失败")
 		} else if strings.HasPrefix(res.ret, "ERROR:") {
-			log.Printf("AHK 脚本返回错误=%s", res.ret)
+			logger.Warn().Str("ret", res.ret).Msg("AHK 脚本返回错误")
 		}
 		return res.ret, res.err
 	case <-time.After(15 * time.Second):
 		s.timeoutCount++
-		log.Printf("ExecuteScript 超时 (第%d次)，cmd=%s", s.timeoutCount, command)
+		logger.Warn().Int("count", s.timeoutCount).Str("cmd", command).Msg("ExecuteScript 超时")
 
 		// 只在未重置时才触发重新初始化，避免重复重置
 		if !s.resetting {
 			s.resetting = true
 			go func() {
-				log.Printf("后台重新初始化 AHK 引擎...")
+				logger.Info().Msg("后台重新初始化 AHK 引擎...")
 				s.Shutdown()
 				time.Sleep(2 * time.Second)
 				if err := s.InitEngine(); err != nil {
-					log.Printf("重新初始化失败: %v", err)
+					logger.Error().Err(err).Msg("重新初始化失败")
 				} else {
-					log.Printf("引擎重新初始化成功")
+					logger.Info().Msg("引擎重新初始化成功")
 					s.timeoutCount = 0 // 重置成功后清零计数
 				}
 				s.resetting = false
@@ -817,7 +817,7 @@ _RETURN_PTR := %d
 
 		// 警告：goroutine 泄漏（无法强制终止阻塞的 syscall）
 		if s.timeoutCount > 5 {
-			log.Printf(" ⚠️ 检测到多次超时(%d次)，可能存在 goroutine 泄漏，建议重启应用", s.timeoutCount)
+			logger.Warn().Int("count", s.timeoutCount).Msg("⚠️ 检测到多次超时，可能存在 goroutine 泄漏，建议重启应用")
 		}
 
 		return "", fmt.Errorf("执行 AHK 脚本超时（可能是脚本错误或 DLL 崩溃），引擎正在后台重置")
@@ -850,12 +850,12 @@ func (s *AhkService) WaitReturnBuffer(buf []uint16) (string, error) {
 // 检查 AutoHotkey 线程是否准备就绪
 func (s *AhkService) IsReady() bool {
 	if s.ahkReady == nil {
-		log.Printf("ahkReady 函数不可用")
+		logger.Warn().Msg("ahkReady 函数不可用")
 		return false
 	}
 
 	ready, _, _ := s.ahkReady.Call(s.threadID)
-	log.Printf("检查 AutoHotkey 线程 %d 是否准备就绪: %v", s.threadID, ready)
+	logger.Debug().Uint64("threadID", uint64(s.threadID)).Bool("ready", ready != 0).Msg("检查 AutoHotkey 线程是否准备就绪")
 	return ready != 0
 }
 
@@ -889,7 +889,7 @@ func (s *AhkService) SetVariable(varName, value string) error {
 		return fmt.Errorf("设置变量失败: %v", lastErr)
 	}
 
-	log.Printf("设置变量: %s = %s", varName, value)
+	logger.Debug().Str("varName", varName).Str("value", value).Msg("设置变量")
 	return nil
 }
 
@@ -917,7 +917,7 @@ func (s *AhkService) Pause(pause bool) error {
 		return fmt.Errorf("暂停/恢复脚本失败: %v", lastErr)
 	}
 
-	log.Printf("脚本暂停状态: %v", pause)
+	logger.Debug().Bool("pause", pause).Msg("脚本暂停状态")
 	return nil
 }
 
@@ -935,7 +935,7 @@ func (s *AhkService) Shutdown() error {
 	// 释放 DLL
 	if s.ahkDll != nil {
 		if err := s.ahkDll.Release(); err != nil {
-			log.Printf("释放 AHK DLL 失败: %v", err)
+			logger.Error().Err(err).Msg("释放 AHK DLL 失败")
 			return err
 		}
 	}
@@ -951,7 +951,7 @@ func (s *AhkService) Shutdown() error {
 	s.ahkPause = nil
 	s.threadID = 0
 
-	log.Printf("AHK 引擎已关闭")
+	logger.Info().Msg("AHK 引擎已关闭")
 	return nil
 }
 
@@ -1071,7 +1071,7 @@ func (s *AhkService) preprocessIncludes(scriptContent string, baseDir string) (s
 
 				normalizedPath := filepath.ToSlash(includePath)
 				if processedFiles[normalizedPath] {
-					log.Printf("跳过已处理的文件（防止循环依赖）: %s", includeFile)
+					logger.Debug().Str("file", includeFile).Msg("跳过已处理的文件（防止循环依赖）")
 					continue
 				}
 
