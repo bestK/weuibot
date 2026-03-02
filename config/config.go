@@ -12,6 +12,7 @@ type Config struct {
 	Auth   AuthConfig   `yaml:"auth"`
 	AI     AIConfig     `yaml:"ai"`
 	Hook   HookConfig   `yaml:"hook"`
+	Log    LogConfig    `yaml:"log"`
 }
 
 // ServerConfig 服务器配置
@@ -38,6 +39,23 @@ type HookConfig struct {
 	ScriptPath string `yaml:"script_path"` // 脚本文件路径
 }
 
+// LogConfig 日志配置
+type LogConfig struct {
+	Level      string         `yaml:"level"`       // 日志级别: debug, info, warn, error
+	FilePath   string         `yaml:"file_path"`   // 日志文件路径（留空则不输出到文件）
+	Console    bool           `yaml:"console"`     // 是否输出到控制台
+	Rotation   RotationConfig `yaml:"rotation"`    // 日志轮转配置
+	LogRequest bool           `yaml:"log_request"` // 是否记录 HTTP 请求/响应日志
+}
+
+// RotationConfig 日志轮转配置
+type RotationConfig struct {
+	MaxSize    int  `yaml:"max_size"`    // 单个日志文件最大大小（MB）
+	MaxBackups int  `yaml:"max_backups"` // 保留的旧日志文件最大数量
+	MaxAge     int  `yaml:"max_age"`     // 保留旧日志文件的最大天数
+	Compress   bool `yaml:"compress"`    // 是否压缩旧日志文件
+}
+
 // DefaultConfig 返回默认配置
 func DefaultConfig() *Config {
 	return &Config{
@@ -56,6 +74,18 @@ func DefaultConfig() *Config {
 		Hook: HookConfig{
 			Enabled:    false,
 			ScriptPath: "scripts/hook.js",
+		},
+		Log: LogConfig{
+			Level:      "info",
+			FilePath:   "logs/weuibot.log",
+			Console:    true,
+			LogRequest: true,
+			Rotation: RotationConfig{
+				MaxSize:    10,
+				MaxBackups: 5,
+				MaxAge:     30,
+				Compress:   true,
+			},
 		},
 	}
 }

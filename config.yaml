@@ -9,3 +9,14 @@ ai:
     api_key: 'sk-8b1b41ff4a1240b0b2ed8fe184a0cf6b' # 填入你的 OpenAI API Key
     model: 'gemini-3-flash'
     base_url: 'http://127.0.0.1:8045/v1' # 可选，如使用代理可修改
+
+log:
+    level: 'info'               # 日志级别: debug, info, warn, error
+    file_path: 'logs/weuibot.log' # 日志文件路径（留空则不输出到文件）
+    console: true                # 是否输出到控制台
+    log_request: true            # 是否记录 HTTP 请求/响应日志
+    rotation:
+        max_size: 10             # 单个日志文件最大 10MB
+        max_backups: 5           # 保留 5 个旧日志
+        max_age: 30              # 保留 30 天
+        compress: true           # 压缩旧日志
