@@ -31,6 +31,7 @@ type AIConfig struct {
 	APIKey   string `yaml:"api_key"`  // API Key
 	Model    string `yaml:"model"`    // 模型名称
 	BaseURL  string `yaml:"base_url"` // API 地址 (可选，默认 OpenAI 官方)
+	Mode     string `yaml:"mode"`
 }
 
 // HookConfig 消息钩子配置
@@ -41,11 +42,20 @@ type HookConfig struct {
 
 // LogConfig 日志配置
 type LogConfig struct {
-	Level      string         `yaml:"level"`       // 日志级别: debug, info, warn, error
-	FilePath   string         `yaml:"file_path"`   // 日志文件路径（留空则不输出到文件）
-	Console    bool           `yaml:"console"`     // 是否输出到控制台
-	Rotation   RotationConfig `yaml:"rotation"`    // 日志轮转配置
-	LogRequest bool           `yaml:"log_request"` // 是否记录 HTTP 请求/响应日志
+	Level    string           `yaml:"level"`     // 日志级别: debug, info, warn, error
+	FilePath string           `yaml:"file_path"` // 日志文件路径（留空则不输出到文件）
+	Console  bool             `yaml:"console"`   // 是否输出到控制台
+	Rotation RotationConfig   `yaml:"rotation"`  // 日志轮转配置
+	AI       AILogConfig      `yaml:"ai"`
+	Request  RequestLogConfig `yaml:"request"`
+}
+
+type AILogConfig struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+type RequestLogConfig struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // RotationConfig 日志轮转配置
@@ -70,16 +80,22 @@ func DefaultConfig() *Config {
 			APIKey:   "",
 			Model:    "gpt-3.5-turbo",
 			BaseURL:  "https://api.openai.com/v1",
+			Mode:     "auto",
 		},
 		Hook: HookConfig{
 			Enabled:    false,
 			ScriptPath: "scripts/hook.js",
 		},
 		Log: LogConfig{
-			Level:      "info",
-			FilePath:   "logs/weuibot.log",
-			Console:    true,
-			LogRequest: true,
+			Level:    "info",
+			FilePath: "logs/weuibot.log",
+			Console:  true,
+			AI: AILogConfig{
+				Enabled: false,
+			},
+			Request: RequestLogConfig{
+				Enabled: true,
+			},
 			Rotation: RotationConfig{
 				MaxSize:    10,
 				MaxBackups: 5,

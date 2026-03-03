@@ -29,9 +29,11 @@ type App struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	mu      sync.Mutex
+	exitNow bool
 
 	// GUI 组件
 	mainWindow    *walk.MainWindow
+	notifyIcon    *walk.NotifyIcon
 	statusLabel   *walk.Label
 	portEdit      *walk.NumberEdit
 	apiKeyEdit    *walk.LineEdit
@@ -39,6 +41,9 @@ type App struct {
 	showApiKey    bool
 	modelEdit     *walk.LineEdit
 	baseURLEdit   *walk.LineEdit
+	providerCombo *walk.ComboBox
+	modeCombo     *walk.ComboBox
+	aiLogCheck    *walk.CheckBox
 	startBtn      *walk.PushButton
 	stopBtn       *walk.PushButton
 	logView       *walk.TextEdit
@@ -88,12 +93,121 @@ func Run() {
 	logger.AddWriter(&logWriter{app: app})
 	// 初始化统一日志器
 	logger.Init(cfg.Log)
+	if err := app.setupNotifyIcon(); err != nil {
+		logger.Warn().Err(err).Msg("初始化托盘图标失败")
+	}
 
+	app.mainWindow.Closing().Attach(app.onMainWindowClosing)
 	app.mainWindow.Run()
+	app.disposeNotifyIcon()
+}
+
+func (app *App) setupNotifyIcon() error {
+	ni, err := walk.NewNotifyIcon(app.mainWindow)
+	if err != nil {
+		return err
+	}
+
+	if icon := app.mainWindow.Icon(); icon != nil {
+		if err := ni.SetIcon(icon); err != nil {
+			ni.Dispose()
+			return err
+		}
+	}
+
+	if err := ni.SetToolTip("WeUIBot"); err != nil {
+		ni.Dispose()
+		return err
+	}
+
+	showAction := walk.NewAction()
+	if err := showAction.SetText("显示主窗口"); err != nil {
+		ni.Dispose()
+		return err
+	}
+	showAction.Triggered().Attach(func() {
+		app.restoreMainWindow()
+	})
+
+	exitAction := walk.NewAction()
+	if err := exitAction.SetText("退出"); err != nil {
+		ni.Dispose()
+		return err
+	}
+	exitAction.Triggered().Attach(func() {
+		app.exitNow = true
+		app.mainWindow.Close()
+	})
+
+	if err := ni.ContextMenu().Actions().Add(showAction); err != nil {
+		ni.Dispose()
+		return err
+	}
+	if err := ni.ContextMenu().Actions().Add(exitAction); err != nil {
+		ni.Dispose()
+		return err
+	}
+
+	ni.MouseDown().Attach(func(x, y int, button walk.MouseButton) {
+		if button == walk.LeftButton {
+			app.restoreMainWindow()
+		}
+	})
+
+	if err := ni.SetVisible(true); err != nil {
+		ni.Dispose()
+		return err
+	}
+
+	app.notifyIcon = ni
+	return nil
+}
+
+func (app *App) disposeNotifyIcon() {
+	if app.notifyIcon != nil {
+		_ = app.notifyIcon.Dispose()
+		app.notifyIcon = nil
+	}
+}
+
+func (app *App) restoreMainWindow() {
+	if app.mainWindow == nil {
+		return
+	}
+	app.mainWindow.Synchronize(func() {
+		app.mainWindow.Show()
+		_ = app.mainWindow.Activate()
+	})
+}
+
+func (app *App) providerValueFromUI() string {
+	if app.providerCombo == nil {
+		return "openai"
+	}
+	s := strings.TrimSpace(strings.ToLower(app.providerCombo.Text()))
+	if strings.Contains(s, "claude") {
+		return "claude"
+	}
+	return "openai"
 }
 
 // createMainWindow 创建主窗口
 func (app *App) createMainWindow() error {
+	providerIndex := 0
+	provider := strings.TrimSpace(strings.ToLower(app.cfg.AI.Provider))
+	if provider == "claude" || provider == "anthropic" {
+		providerIndex = 1
+	}
+
+	aiMode := strings.TrimSpace(strings.ToLower(app.cfg.AI.Mode))
+	aiModeIndex := 0
+	switch aiMode {
+	case "chat_completions", "chat-completions", "chat", "chatcompletions":
+		aiModeIndex = 1
+	case "responses", "response":
+		aiModeIndex = 2
+	}
+
 	return MainWindow{
 		AssignTo: &app.mainWindow,
 		Title:    "WeUIBot - 微信自动化服务",
@@ -172,10 +286,28 @@ func (app *App) createMainWindow() error {
 						AssignTo: &app.modelEdit,
 						Text:     app.cfg.AI.Model,
 					},
+					Label{Text: "提供商:"},
+					ComboBox{
+						AssignTo:     &app.providerCombo,
+						Model:        []string{"openai兼容", "claude兼容"},
+						CurrentIndex: providerIndex,
+					},
 					Label{Text: "API 地址:"},
 					LineEdit{
 						AssignTo: &app.baseURLEdit,
 						Text:     app.cfg.AI.BaseURL,
+					},
+					Label{Text: "模式:"},
+					ComboBox{
+						AssignTo:     &app.modeCombo,
+						Model:        []string{"auto", "chat_completions", "responses"},
+						CurrentIndex: aiModeIndex,
+					},
+					Label{Text: "请求日志:"},
+					CheckBox{
+						AssignTo: &app.aiLogCheck,
+						Text:     "输出 Resty debug 日志",
+						Checked:  app.cfg.Log.AI.Enabled,
 					},
 				},
 			},
@@ -276,6 +408,12 @@ func (app *App) onStartClicked() {
 	app.cfg.AI.APIKey = app.apiKeyEdit.Text()
 	app.cfg.AI.Model = app.modelEdit.Text()
 	app.cfg.AI.BaseURL = app.baseURLEdit.Text()
+	if app.modeCombo != nil {
+		app.cfg.AI.Mode = app.modeCombo.Text()
+	}
+	if app.aiLogCheck != nil {
+		app.cfg.Log.AI.Enabled = app.aiLogCheck.Checked()
+	}
 	app.cfg.Hook.Enabled = app.hookEnabledCheck.Checked()
 	app.cfg.Hook.ScriptPath = app.scriptPathEdit.Text()
 
@@ -303,7 +441,7 @@ func (app *App) startServices() {
 		logger.Info().Msgf("🌐 HTTP 服务启动于端口 %d", app.cfg.Server.Port)
 		if err := app.httpServer.Start(); err != nil {
 			if !strings.Contains(err.Error(), "Server closed") {
-					logger.Error().Err(err).Msg("❌ HTTP 服务错误")
+				logger.Error().Err(err).Msg("❌ HTTP 服务错误")
 			}
 		}
 	}()
@@ -339,6 +477,10 @@ func (app *App) stopServices() {
 		}
 	}
 
+	if app.ahkService != nil {
+		app.ahkService.Shutdown()
+	}
+
 	app.mu.Lock()
 	if app.cancel != nil {
 		app.cancel()
@@ -353,6 +495,64 @@ func (app *App) stopServices() {
 	logger.Info().Msg("⏹️ 所有服务已停止")
 }
 
+func (app *App) stopServicesNoUI() {
+	logger.Info().Msg("⏹️ 正在停止服务...")
+
+	if app.httpServer != nil {
+		if err := app.httpServer.Stop(); err != nil {
+			logger.Warn().Err(err).Msg("停止 HTTP 服务器失败")
+		}
+	}
+
+	app.mu.Lock()
+	if app.cancel != nil {
+		app.cancel()
+	}
+	app.running = false
+	app.mu.Unlock()
+
+	if app.ahkService != nil {
+		app.ahkService.Shutdown()
+	}
+
+	time.Sleep(500 * time.Millisecond)
+	logger.Info().Msg("⏹️ 所有服务已停止")
+}
+
+func (app *App) onMainWindowClosing(canceled *bool, reason walk.CloseReason) {
+	if app.exitNow {
+		app.mu.Lock()
+		running := app.running
+		app.mu.Unlock()
+		if running {
+			app.stopServicesNoUI()
+		}
+		return
+	}
+
+	app.mu.Lock()
+	running := app.running
+	app.mu.Unlock()
+
+	msg := "确认退出程序吗？\n\n点击【取消】将最小化到托盘。"
+	if running {
+		msg = "服务正在运行，退出会停止服务。\n\n确认退出吗？\n\n点击【取消】将最小化到托盘。"
+	}
+
+	ret := walk.MsgBox(app.mainWindow, "关闭确认", msg, walk.MsgBoxOKCancel|walk.MsgBoxIconQuestion|walk.MsgBoxDefButton2)
+	switch ret {
+	case walk.DlgCmdOK:
+		if running {
+			app.stopServicesNoUI()
+		}
+		return
+	default:
+		*canceled = true
+		app.mainWindow.Hide()
+		return
+	}
+}
+
 // onSaveClicked 保存配置
 func (app *App) onSaveClicked() {
 	logger.Info().Msg("💾 正在保存配置...")
@@ -365,6 +565,12 @@ func (app *App) onSaveClicked() {
 	app.cfg.AI.APIKey = app.apiKeyEdit.Text()
 	app.cfg.AI.Model = app.modelEdit.Text()
 	app.cfg.AI.BaseURL = app.baseURLEdit.Text()
+	if app.modeCombo != nil {
+		app.cfg.AI.Mode = app.modeCombo.Text()
+	}
+	if app.aiLogCheck != nil {
+		app.cfg.Log.AI.Enabled = app.aiLogCheck.Checked()
+	}
 
 	// 保存到文件 (Path 已经在 onHookToggled 中更新)
 	if err := config.Save(app.cfg, "config.yaml"); err != nil {

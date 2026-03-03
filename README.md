@@ -21,6 +21,12 @@ server:
 
 auth:
     bearer_token: '' # 留空则不启用认证
+
+ai:
+    mode: 'auto'
+log:
+    ai:
+        enabled: false
 ```
 
 ### 2. 运行
@@ -80,6 +86,44 @@ curl -X POST http://localhost:3000/api/v1/msg \
     "code": 200,
     "message": "ok",
     "data": null
+}
+```
+
+### Webhook（接收消息）
+
+用于接收外部消息回调（例如 chatlog 推送）。服务会立即返回 `200`，并在后台异步处理消息、触发 AI 回复和发送。
+
+```
+POST /api/v1/webhook
+Authorization: Bearer <token>  # 如配置了 bearer_token
+Content-Type: application/json
+```
+
+**请求示例：**
+
+```bash
+curl -X POST http://localhost:3000/api/v1/webhook \
+  -H "Content-Type: application/json" \
+  -d '{
+    "talker": "群名或联系人",
+    "length": 1,
+    "messages": [
+      {
+        "isSelf": false,
+        "type": 1,
+        "senderName": "张三",
+        "content": "在吗？"
+      }
+    ]
+  }'
+```
+
+**响应：**
+
+```json
+{
+    "code": 200,
+    "message": "消息已接收"
 }
 ```
 

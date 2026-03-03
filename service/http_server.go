@@ -41,10 +41,10 @@ type SendMessageRequest struct {
 // NewServer 创建 HTTP 服务器
 func NewServer(ahkService *AhkService, cfg *config.Config) *Server {
 	app := fiber.New()
-	app.Use(logger.FiberMiddleware(cfg.Log.LogRequest))
+	app.Use(logger.FiberMiddleware(cfg.Log.Request.Enabled))
 
 	// 创建 AI 服务
-	aiService := NewAIService(cfg.AI.APIKey, cfg.AI.Model, cfg.AI.BaseURL)
+	aiService := NewAIService(cfg.AI.Provider, cfg.AI.APIKey, cfg.AI.Model, cfg.AI.BaseURL, cfg.AI.Mode, cfg.Log.AI.Enabled)
 
 	// 创建 JS Hook 服务 (始终创建，由 Enabled 控制运行时生效)
 	jsHook := NewJSHookService(cfg.Hook.ScriptPath, ahkService)

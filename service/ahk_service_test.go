@@ -33,7 +33,7 @@ func TestSendText(t *testing.T) {
 		return
 	}
 
-	fmt.Printf("✅ AHK 返回结果: %s\n", result)
+	fmt.Printf("✅ AHK 返回结果: %+v\n", result)
 
 	// 给一点时间观察（如果需要）
 	time.Sleep(1 * time.Second)
