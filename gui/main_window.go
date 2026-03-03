@@ -34,6 +34,7 @@ type App struct {
 	// GUI 组件
 	mainWindow    *walk.MainWindow
 	notifyIcon    *walk.NotifyIcon
+	trayIcon      *walk.Icon
 	statusLabel   *walk.Label
 	portEdit      *walk.NumberEdit
 	apiKeyEdit    *walk.LineEdit
@@ -108,11 +109,27 @@ func (app *App) setupNotifyIcon() error {
 		return err
 	}
 
-	if icon := app.mainWindow.Icon(); icon != nil {
-		if err := ni.SetIcon(icon); err != nil {
+	winIcon := app.mainWindow.Icon()
+	icon, ok := winIcon.(*walk.Icon)
+	if winIcon != nil && !ok {
+		ni.Dispose()
+		return fmt.Errorf("窗口图标类型不支持: %T", winIcon)
+	}
+	if icon == nil {
+		icon, err = walk.NewIconFromSysDLL("shell32", 44)
+		if err != nil {
 			ni.Dispose()
 			return err
 		}
+		app.trayIcon = icon
+	}
+	if err := ni.SetIcon(icon); err != nil {
+		if app.trayIcon != nil {
+			app.trayIcon.Dispose()
+			app.trayIcon = nil
+		}
+		ni.Dispose()
+		return err
 	}
 
 	if err := ni.SetToolTip("WeUIBot"); err != nil {
@@ -167,6 +184,10 @@ func (app *App) disposeNotifyIcon() {
 	if app.notifyIcon != nil {
 		_ = app.notifyIcon.Dispose()
 		app.notifyIcon = nil
+	}
+	if app.trayIcon != nil {
+		app.trayIcon.Dispose()
+		app.trayIcon = nil
 	}
 }
 
@@ -548,7 +569,11 @@ func (app *App) onMainWindowClosing(canceled *bool, reason walk.CloseReason) {
 		return
 	default:
 		*canceled = true
-		app.mainWindow.Hide()
+		if app.notifyIcon != nil {
+			app.mainWindow.Hide()
+			return
+		}
+		walk.MsgBox(app.mainWindow, "提示", "托盘不可用，无法最小化", walk.MsgBoxIconInformation)
 		return
 	}
 }
