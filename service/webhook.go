@@ -99,10 +99,7 @@ func (h *WebhookHandler) processMessage(msg Message, talker string) {
 	logger.Info().Str("sender", msg.SenderName).Str("content", msg.Content).Msg("💬 处理消息")
 
 	// 确定回复目标
-	target := talker
-	if target == "" {
-		target = msg.SenderName
-	}
+	target := msg.SenderName
 
 	// 1. 优先使用 JS Hook 处理
 	if h.jsHook != nil && h.jsHook.IsEnabled() {
