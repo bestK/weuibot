@@ -1,6 +1,7 @@
 package service
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/bestk/weuibot/pkg/logger"
@@ -96,10 +97,9 @@ func (h *WebhookHandler) processMessages(req WebhookMessage) {
 
 // processMessage 处理单条消息
 func (h *WebhookHandler) processMessage(msg Message, talker string) {
-	logger.Info().Str("sender", msg.SenderName).Str("content", msg.Content).Msg("💬 处理消息")
+	logger.Info().Str("talker", talker).Str("sender", msg.SenderName).Bool("isChatRoom", msg.IsChatRoom).Str("content", msg.Content).Msg("💬 处理消息")
 
-	// 确定回复目标
-	target := msg.SenderName
+	target := selectReplyTarget(msg, talker)
 
 	// 1. 优先使用 JS Hook 处理
 	if h.jsHook != nil && h.jsHook.IsEnabled() {
@@ -132,8 +132,54 @@ func (h *WebhookHandler) processMessage(msg Message, talker string) {
 		return
 	}
 
+	if msg.IsChatRoom {
+		reply = fmt.Sprintf("%s %s", formatAtMention(msg.SenderName), reply)
+	}
+
 	logger.Info().Str("reply", reply).Msg("🤖 AI 回复")
 	h.sendReply(target, reply)
+}
+
+func selectReplyTarget(msg Message, talker string) string {
+	talker = strings.TrimSpace(talker)
+	senderName := strings.TrimSpace(msg.SenderName)
+	sender := strings.TrimSpace(msg.Sender)
+	talkerName := strings.TrimSpace(msg.TalkerName)
+
+	if msg.IsChatRoom {
+		if talker != "" {
+			return talker
+		}
+		if talkerName != "" {
+			return talkerName
+		}
+		if senderName != "" {
+			return senderName
+		}
+		return sender
+	}
+
+	if senderName != "" {
+		return senderName
+	}
+	if talkerName != "" {
+		return talkerName
+	}
+	if talker != "" {
+		return talker
+	}
+	return sender
+}
+
+func formatAtMention(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "@"
+	}
+	if strings.Contains(name, " ") {
+		return "@\"" + name + "\""
+	}
+	return "@" + name
 }
 
 // sendReply 发送回复消息
