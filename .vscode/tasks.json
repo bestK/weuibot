@@ -2,10 +2,17 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "build-debug",
+            "type": "shell",
+            "command": "cmd",
+            "args": ["/d", "/c", "build.bat", "debug"],
+            "problemMatcher": ["$go"]
+        },
+        {
             "label": "build",
             "type": "shell",
-            "command": "go",
-            "args": ["build", "-o", "weuibot.exe", "."],
+            "command": "cmd",
+            "args": ["/d", "/c", "build.bat"],
             "group": {
                 "kind": "build",
                 "isDefault": true

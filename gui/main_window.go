@@ -1,8 +1,13 @@
 package gui
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -32,22 +37,28 @@ type App struct {
 	exitNow bool
 
 	// GUI 组件
-	mainWindow    *walk.MainWindow
-	notifyIcon    *walk.NotifyIcon
-	trayIcon      *walk.Icon
-	statusLabel   *walk.Label
-	portEdit      *walk.NumberEdit
-	apiKeyEdit    *walk.LineEdit
-	apiKeyShowBtn *walk.PushButton
-	showApiKey    bool
-	modelEdit     *walk.LineEdit
-	baseURLEdit   *walk.LineEdit
-	providerCombo *walk.ComboBox
-	modeCombo     *walk.ComboBox
-	aiLogCheck    *walk.CheckBox
-	startBtn      *walk.PushButton
-	stopBtn       *walk.PushButton
-	logView       *walk.TextEdit
+	mainWindow      *walk.MainWindow
+	notifyIcon      *walk.NotifyIcon
+	appIcon         *walk.Icon
+	trayIcon        *walk.Icon
+	statusLabel     *walk.Label
+	portEdit        *walk.NumberEdit
+	apiKeyEdit      *walk.LineEdit
+	apiKeyShowBtn   *walk.PushButton
+	showApiKey      bool
+	modelEdit       *walk.LineEdit
+	baseURLEdit     *walk.LineEdit
+	providerCombo   *walk.ComboBox
+	modeCombo       *walk.ComboBox
+	aiLogCheck      *walk.CheckBox
+	startBtn        *walk.PushButton
+	stopBtn         *walk.PushButton
+	logView         *walk.TextEdit
+	testNameEdit    *walk.LineEdit
+	testContentEdit *walk.LineEdit
+	testSendBtn     *walk.PushButton
+	testToggleBtn   *walk.PushButton
+	testPanel       *walk.Composite
 
 	// Hook 组件
 	hookEnabledCheck *walk.CheckBox
@@ -101,7 +112,14 @@ func Run() {
 	logger.AddWriter(&logWriter{app: app})
 	// 初始化统一日志器
 	logger.Init(cfg.Log)
+	app.appendLog("日志窗口已就绪\r\n")
 	logger.Info().Msg("✅ GUI 日志已初始化")
+	if app.testPanel != nil {
+		app.testPanel.SetVisible(false)
+	}
+	if err := app.setupAppIcon(); err != nil {
+		logger.Warn().Err(err).Msg("初始化窗口图标失败")
+	}
 	if err := app.setupNotifyIcon(); err != nil {
 		logger.Warn().Err(err).Msg("初始化托盘图标失败")
 	}
@@ -110,6 +128,27 @@ func Run() {
 	app.mainWindow.Run()
 	close(app.logStop)
 	app.disposeNotifyIcon()
+	app.disposeAppIcon()
+}
+
+func (app *App) setupAppIcon() error {
+	exePath, err := os.Executable()
+	if err != nil {
+		return err
+	}
+
+	icon, err := walk.NewIconExtractedFromFileWithSize(exePath, 0, 32)
+	if err != nil {
+		return err
+	}
+
+	if err := app.mainWindow.SetIcon(icon); err != nil {
+		icon.Dispose()
+		return err
+	}
+
+	app.appIcon = icon
+	return nil
 }
 
 func (app *App) runLogPump() {
@@ -147,11 +186,15 @@ func (app *App) setupNotifyIcon() error {
 		return err
 	}
 
-	winIcon := app.mainWindow.Icon()
-	icon, ok := winIcon.(*walk.Icon)
-	if winIcon != nil && !ok {
-		ni.Dispose()
-		return fmt.Errorf("窗口图标类型不支持: %T", winIcon)
+	icon := app.appIcon
+	if icon == nil {
+		winIcon := app.mainWindow.Icon()
+		typedIcon, ok := winIcon.(*walk.Icon)
+		if winIcon != nil && !ok {
+			ni.Dispose()
+			return fmt.Errorf("窗口图标类型不支持: %T", winIcon)
+		}
+		icon = typedIcon
 	}
 	if icon == nil {
 		icon, err = walk.NewIconFromSysDLL("shell32", 44)
@@ -229,6 +272,13 @@ func (app *App) disposeNotifyIcon() {
 	}
 }
 
+func (app *App) disposeAppIcon() {
+	if app.appIcon != nil {
+		app.appIcon.Dispose()
+		app.appIcon = nil
+	}
+}
+
 func (app *App) restoreMainWindow() {
 	if app.mainWindow == nil {
 		return
@@ -270,8 +320,8 @@ func (app *App) createMainWindow() error {
 	return MainWindow{
 		AssignTo: &app.mainWindow,
 		Title:    "WeUIBot - 微信自动化服务",
-		MinSize:  Size{Width: 500, Height: 600},
-		Size:     Size{Width: 520, Height: 650},
+		MinSize:  Size{Width: 620, Height: 600},
+		Size:     Size{Width: 760, Height: 650},
 		Layout:   VBox{Margins: Margins{Left: 10, Top: 10, Right: 10, Bottom: 10}},
 		Children: []Widget{
 			// 状态栏
@@ -436,6 +486,41 @@ func (app *App) createMainWindow() error {
 				},
 			},
 
+			GroupBox{
+				Title:  "测试模块",
+				Layout: VBox{},
+				Children: []Widget{
+					Composite{
+						Layout: HBox{MarginsZero: true},
+						Children: []Widget{
+							HSpacer{},
+							PushButton{
+								AssignTo:  &app.testToggleBtn,
+								Text:      "展开",
+								OnClicked: app.onToggleTestPanel,
+							},
+						},
+					},
+					Composite{
+						AssignTo: &app.testPanel,
+						Visible:  false,
+						Layout:   Grid{Columns: 2},
+						Children: []Widget{
+							Label{Text: "名称:"},
+							LineEdit{AssignTo: &app.testNameEdit},
+							Label{Text: "内容:"},
+							LineEdit{AssignTo: &app.testContentEdit},
+							HSpacer{},
+							PushButton{
+								AssignTo:  &app.testSendBtn,
+								Text:      "测试发送",
+								OnClicked: app.onTestSendClicked,
+							},
+						},
+					},
+				},
+			},
+
 			// 日志区域
 			GroupBox{
 				Title:  "日志",
@@ -523,6 +608,100 @@ func (app *App) onStopClicked() {
 	app.mu.Unlock()
 
 	go app.stopServices()
+}
+
+func (app *App) onTestSendClicked() {
+	name := ""
+	content := ""
+	if app.testNameEdit != nil {
+		name = strings.TrimSpace(app.testNameEdit.Text())
+	}
+	if app.testContentEdit != nil {
+		content = strings.TrimSpace(app.testContentEdit.Text())
+	}
+
+	if name == "" || content == "" {
+		walk.MsgBox(app.mainWindow, "提示", "名称和内容不能为空", walk.MsgBoxIconInformation)
+		return
+	}
+
+	app.mu.Lock()
+	running := app.running
+	port := app.cfg.Server.Port
+	token := app.cfg.Auth.BearerToken
+	app.mu.Unlock()
+
+	go func() {
+		if running {
+			payload := map[string]interface{}{
+				"name":    name,
+				"content": content,
+				"msgType": "text",
+			}
+			b, _ := json.Marshal(payload)
+			url := fmt.Sprintf("http://127.0.0.1:%d/api/v1/msg", port)
+
+			req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(b))
+			if err != nil {
+				logger.Error().Err(err).Msg("测试发送创建请求失败")
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			if strings.TrimSpace(token) != "" {
+				req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+			}
+
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				logger.Error().Err(err).Msg("测试发送请求失败")
+				return
+			}
+			defer resp.Body.Close()
+
+			respBody, _ := io.ReadAll(resp.Body)
+			if resp.StatusCode != http.StatusOK {
+				logger.Warn().Int("status", resp.StatusCode).Str("body", string(respBody)).Msg("测试发送失败")
+				return
+			}
+			logger.Info().Str("name", name).Msg("✅ 测试发送已触发（全链路）")
+			return
+		}
+
+		logger.Info().Msg("🧪 服务未启动，改用直连 AHK 发送")
+		ahk := service.NewAhkService()
+		if err := ahk.Startup(context.Background()); err != nil {
+			logger.Error().Err(err).Msg("直连 AHK 启动失败")
+			return
+		}
+		defer ahk.Shutdown()
+
+		ret, err := ahk.CallFuncSync("SendText", []interface{}{name, content})
+		if err != nil {
+			logger.Error().Err(err).Msg("直连 AHK 发送失败")
+			return
+		}
+		if ret.Code != 200 {
+			logger.Warn().Str("message", ret.Message).Msg("直连 AHK 发送失败")
+			return
+		}
+		logger.Info().Str("name", name).Msg("✅ 测试发送已触发（直连 AHK）")
+	}()
+}
+
+func (app *App) onToggleTestPanel() {
+	if app.testPanel == nil || app.testToggleBtn == nil {
+		return
+	}
+	visible := !app.testPanel.Visible()
+	app.testPanel.SetVisible(visible)
+	if visible {
+		app.testToggleBtn.SetText("收起")
+	} else {
+		app.testToggleBtn.SetText("展开")
+	}
+	if app.mainWindow != nil {
+		app.mainWindow.RequestLayout()
+	}
 }
 
 // stopServices 停止后台服务
