@@ -16,8 +16,44 @@ var (
 	appLogger    zerolog.Logger
 	once         sync.Once
 	extraWriters []io.Writer // 额外的 Writer（如 GUI 文本框）
+	fanout       = &fanoutWriter{}
 	mu           sync.RWMutex
 )
+
+type fanoutWriter struct {
+	mu      sync.RWMutex
+	writers []io.Writer
+}
+
+func (w *fanoutWriter) Write(p []byte) (n int, err error) {
+	w.mu.RLock()
+	writers := append([]io.Writer(nil), w.writers...)
+	w.mu.RUnlock()
+
+	for _, writer := range writers {
+		if writer == nil {
+			continue
+		}
+		_, _ = writer.Write(p)
+	}
+
+	return len(p), nil
+}
+
+func (w *fanoutWriter) setWriters(writers []io.Writer) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writers = writers
+}
+
+func (w *fanoutWriter) addWriter(writer io.Writer) {
+	if writer == nil {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.writers = append(w.writers, writer)
+}
 
 // Init 初始化全局日志器，应在应用启动时调用一次
 func Init(cfg config.LogConfig) {
@@ -72,8 +108,7 @@ func initLogger(cfg config.LogConfig) {
 		writers = append(writers, os.Stdout)
 	}
 
-	// 创建多路输出
-	multiWriter := io.MultiWriter(writers...)
+	fanout.setWriters(writers)
 
 	// 设置日志级别
 	level, err := zerolog.ParseLevel(cfg.Level)
@@ -86,7 +121,7 @@ func initLogger(cfg config.LogConfig) {
 	zerolog.TimeFieldFormat = time.DateTime
 
 	// 创建 logger
-	appLogger = zerolog.New(multiWriter).
+	appLogger = zerolog.New(fanout).
 		With().
 		Timestamp().
 		Logger()
@@ -102,6 +137,7 @@ func AddWriter(w io.Writer) {
 	mu.Lock()
 	defer mu.Unlock()
 	extraWriters = append(extraWriters, w)
+	fanout.addWriter(w)
 }
 
 // Writer 返回日志器的 io.Writer 接口，可用于桥接标准 log 包

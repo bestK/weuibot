@@ -53,6 +53,9 @@ type App struct {
 	hookEnabledCheck *walk.CheckBox
 	scriptPathEdit   *walk.LineEdit
 	hookStatusLabel  *walk.Label
+
+	logCh   chan string
+	logStop chan struct{}
 }
 
 // logWriter 自定义日志写入器
@@ -68,7 +71,7 @@ func (w *logWriter) Write(p []byte) (n int, err error) {
 	}
 	// Windows 换行符
 	text = strings.ReplaceAll(text, "\n", "\r\n")
-	w.app.appendLog(text)
+	w.app.enqueueLog(text)
 	return len(p), nil
 }
 
@@ -90,17 +93,52 @@ func Run() {
 		return
 	}
 
+	app.logCh = make(chan string, 2000)
+	app.logStop = make(chan struct{})
+	go app.runLogPump()
+
 	// 注册 GUI Writer，必须在 Init 之前
 	logger.AddWriter(&logWriter{app: app})
 	// 初始化统一日志器
 	logger.Init(cfg.Log)
+	logger.Info().Msg("✅ GUI 日志已初始化")
 	if err := app.setupNotifyIcon(); err != nil {
 		logger.Warn().Err(err).Msg("初始化托盘图标失败")
 	}
 
 	app.mainWindow.Closing().Attach(app.onMainWindowClosing)
 	app.mainWindow.Run()
+	close(app.logStop)
 	app.disposeNotifyIcon()
+}
+
+func (app *App) runLogPump() {
+	for {
+		select {
+		case <-app.logStop:
+			return
+		case text := <-app.logCh:
+			if app.mainWindow == nil {
+				continue
+			}
+			app.mainWindow.Synchronize(func() {
+				app.appendLog(text)
+			})
+		}
+	}
+}
+
+func (app *App) enqueueLog(text string) {
+	select {
+	case <-app.logStop:
+		return
+	default:
+	}
+
+	select {
+	case app.logCh <- text:
+	default:
+	}
 }
 
 func (app *App) setupNotifyIcon() error {
@@ -659,12 +697,10 @@ func (app *App) updateStatus(running bool) {
 
 // appendLog 追加日志
 func (app *App) appendLog(text string) {
-	if app.mainWindow == nil || app.logView == nil {
+	if app.logView == nil {
 		return
 	}
-	app.mainWindow.Synchronize(func() {
-		app.logView.AppendText(text)
-	})
+	app.logView.AppendText(text)
 }
 
 // openScriptInEditor 使用编辑器打开脚本
