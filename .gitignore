@@ -10,3 +10,6 @@ logs/
 worker/scripts/main.ahk
 worker/scripts/lib/jsongo.v2.ahk
 worker/scripts/lib/pingyin.ahk
+config.yaml
+.claude/
+.omc/
