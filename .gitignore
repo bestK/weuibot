@@ -13,3 +13,4 @@ worker/scripts/lib/pingyin.ahk
 config.yaml
 .claude/
 .omc/
+.vscode/settings.json
