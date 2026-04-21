@@ -264,6 +264,66 @@ SendText(targetContact, message) {
     return _Return(_SuccessStruct(ret))
 }
 
+/**
+ * 仅发送消息（不切换会话，假设已经在目标会话中）
+ * 配合 Go 的 ClickSessionByName 使用
+ * @param message 要发送的文本消息
+ * @return 执行结果
+ */
+SendMessageOnly(message) {
+    ; 激活微信窗口
+    if !ActivateWeChat() {
+        return _Return(_FailStruct(, "激活微信窗口失败"))
+    }
+
+    ; 直接发送消息（假设已经在正确的会话中）
+    if message != "" {
+        SendTextWithAt(message)
+    } else {
+        return _Return(_FailStruct(, "消息内容为空"))
+    }
+
+    Sleep(500) ; 等待微信响应
+
+    Send("{Enter}") ; 发送回车
+    Sleep(200)
+
+    return _Return(_SuccessStruct())
+}
+
+/**
+ * 仅发送文件（不切换会话，假设已经在目标会话中）
+ * 配合 Go 的 ClickSessionByName 使用
+ * @param filePath 文件绝对路径
+ * @return 执行结果
+ */
+SendFileOnly(filePath) {
+    ; 激活微信窗口
+    if !ActivateWeChat() {
+        return _Return(_FailStruct(, "激活微信窗口失败"))
+    }
+
+    ; 验证文件是否存在
+    if !FileExist(filePath) {
+        return _Return(_FailStruct(, "文件不存在: " . filePath))
+    }
+
+    ; 设置剪贴板并粘贴
+    if !SetClipboardFile(filePath) {
+        return _Return(_FailStruct(, "文件发送失败"))
+    }
+
+    Send("^v")
+    Sleep(500) ; 等待微信响应粘贴操作
+
+    Send("{Enter}") ; 发送回车
+    Sleep(200)
+
+    ; 发送后清空剪贴板
+    A_Clipboard := ""
+    return _Return(_SuccessStruct())
+}
+
 ; ==================== @ 列表功能 ====================
 
 /**

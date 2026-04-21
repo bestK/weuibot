@@ -8,6 +8,7 @@ import (
 
 	"github.com/bestk/weuibot/config"
 	"github.com/bestk/weuibot/pkg/logger"
+	"github.com/bestk/weuibot/pkg/narrator"
 	"github.com/bestk/weuibot/utils"
 
 	"github.com/gofiber/fiber/v2"
@@ -179,14 +180,21 @@ func (s *Server) handleSendMessage(c *fiber.Ctx) error {
 func (s *Server) sendText(c *fiber.Ctx, req *SendMessageRequest) error {
 	content := utils.BuildAtPrefix(req.AtList) + req.Content
 
-	ret, err := s.ahkService.CallFuncSync("SendText", []interface{}{req.Name, content})
-	if err != nil {
-		return s.fail(c, fiber.StatusInternalServerError, fmt.Sprintf("AHK 调用失败: %v", err))
+	// 使用 narrator 点击会话，然后用 AHK 发送消息
+	if err := s.clickSessionAndSend(req.Name, content, ""); err != nil {
+		// 如果失败，回退到原来的方式
+		logger.Warn().Err(err).Msg("使用 narrator 发送失败，回退到 AHK 方式")
+		ret, err := s.ahkService.CallFuncSync("SendText", []interface{}{req.Name, content})
+		if err != nil {
+			return s.fail(c, fiber.StatusInternalServerError, fmt.Sprintf("AHK 调用失败: %v", err))
+		}
+		if ret.Code != 200 {
+			return s.fail(c, fiber.StatusInternalServerError, ret.Message)
+		}
+		return s.success(c, ret.Message, ret.Data)
 	}
-	if ret.Code != 200 {
-		return s.fail(c, fiber.StatusInternalServerError, ret.Message)
-	}
-	return s.success(c, ret.Message, ret.Data)
+
+	return s.success(c, "发送成功", nil)
 }
 
 // sendFile 发送文件消息
@@ -239,4 +247,34 @@ func (s *Server) success(c *fiber.Ctx, message string, data interface{}) error {
 		Message: message,
 		Data:    data,
 	})
+}
+
+// clickSessionAndSend 使用 narrator 点击会话，然后用 AHK 发送消息
+func (s *Server) clickSessionAndSend(sessionName, content, filePath string) error {
+	// 使用 narrator 点击会话
+	if err := narrator.ClickSessionByName(sessionName); err != nil {
+		return fmt.Errorf("点击会话失败: %w", err)
+	}
+
+	// 根据消息类型调用不同的 AHK 函数
+	var ret *AhkResponse
+	var err error
+
+	if filePath != "" {
+		// 发送文件
+		ret, err = s.ahkService.CallFuncSync("SendFileOnly", []interface{}{filePath})
+	} else {
+		// 发送文本消息
+		ret, err = s.ahkService.CallFuncSync("SendMessageOnly", []interface{}{content})
+	}
+
+	if err != nil {
+		return fmt.Errorf("AHK 调用失败: %w", err)
+	}
+
+	if ret.Code != 200 {
+		return fmt.Errorf("发送失败: %s", ret.Message)
+	}
+
+	return nil
 }
