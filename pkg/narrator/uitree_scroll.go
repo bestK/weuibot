@@ -3,6 +3,7 @@ package narrator
 import (
 	"fmt"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -19,12 +20,6 @@ const (
 // direction: 滚动方向
 // scrollCount: 滚动次数
 func ScrollContactList(direction ScrollDirection, scrollCount int) error {
-	// 获取微信窗口句柄
-	hwnd, err := GetWeChatWindowHandle()
-	if err != nil {
-		return fmt.Errorf("获取微信窗口失败: %w", err)
-	}
-
 	// 将微信窗口置于前台
 	if err := FocusWeChatWindow(); err != nil {
 		return fmt.Errorf("激活微信窗口失败: %w", err)
@@ -58,7 +53,7 @@ func ScrollContactList(direction ScrollDirection, scrollCount int) error {
 	}
 
 	for i := 0; i < scrollCount; i++ {
-		if err := mouseWheel(hwnd, wheelDelta); err != nil {
+		if err := mouseWheel(wheelDelta); err != nil {
 			return fmt.Errorf("滚动失败: %w", err)
 		}
 		time.Sleep(100 * time.Millisecond) // 等待滚动完成
@@ -151,22 +146,47 @@ func moveMouse(x, y int) error {
 	return nil
 }
 
-// mouseWheel 发送鼠标滚轮事件
-func mouseWheel(hwnd windows.HWND, delta int) error {
+// mouseWheel 发送鼠标滚轮事件（使用 SendInput 更可靠）
+func mouseWheel(delta int) error {
 	user32 := windows.NewLazySystemDLL("user32.dll")
-	procPostMessage := user32.NewProc("PostMessageW")
+	procSendInput := user32.NewProc("SendInput")
 
-	const WM_MOUSEWHEEL = 0x020A
+	const (
+		INPUT_MOUSE       = 0
+		MOUSEEVENTF_WHEEL = 0x0800
+	)
 
-	// WPARAM = MAKEWPARAM(0, delta)
-	// delta 在高位字
-	wParam := uintptr(delta << 16)
+	type MOUSEINPUT struct {
+		Dx          int32
+		Dy          int32
+		MouseData   uint32
+		DwFlags     uint32
+		Time        uint32
+		DwExtraInfo uintptr
+	}
 
-	ret, _, err := procPostMessage.Call(
-		uintptr(hwnd),
-		WM_MOUSEWHEEL,
-		wParam,
-		0,
+	type INPUT struct {
+		Type uint32
+		_    [4]byte // padding to align to 8 bytes
+		Mi   MOUSEINPUT
+	}
+
+	input := INPUT{
+		Type: INPUT_MOUSE,
+		Mi: MOUSEINPUT{
+			Dx:          0,
+			Dy:          0,
+			MouseData:   uint32(delta),
+			DwFlags:     MOUSEEVENTF_WHEEL,
+			Time:        0,
+			DwExtraInfo: 0,
+		},
+	}
+
+	ret, _, err := procSendInput.Call(
+		1,
+		uintptr(unsafe.Pointer(&input)),
+		unsafe.Sizeof(input),
 	)
 
 	if ret == 0 {

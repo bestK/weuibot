@@ -407,6 +407,177 @@ func GetWeChatSessionList() ([]*UIElement, error) {
 	return sessionList.Children, nil
 }
 
+// GetAllSessionsWithScroll 通过滚动获取所有会话
+// 使用 Home 键跳到顶部，然后反复按 DOWN 键逐条曝光并采集
+func GetAllSessionsWithScroll() ([]*UIElement, error) {
+	// 激活微信窗口
+	if err := FocusWeChatWindow(); err != nil {
+		return nil, fmt.Errorf("激活微信窗口失败: %w", err)
+	}
+
+	time.Sleep(200 * time.Millisecond)
+
+	// 获取会话列表元素并点击确保焦点
+	tree, err := GetWeChatUITreeWithRetry(&UITreeOptions{
+		MaxDepth:      15,
+		IncludeHidden: false,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("获取 UI 树失败: %w", err)
+	}
+
+	sessionList := findSessionList(tree)
+	if sessionList == nil {
+		return nil, fmt.Errorf("未找到会话列表")
+	}
+
+	// 点击会话列表确保焦点
+	if err := ClickElement(sessionList); err != nil {
+		return nil, fmt.Errorf("点击会话列表失败: %w", err)
+	}
+
+	time.Sleep(200 * time.Millisecond)
+
+	// 按 Home 键跳到顶部
+	if err := sendKey(windows.VK_HOME); err != nil {
+		return nil, fmt.Errorf("发送 Home 键失败: %w", err)
+	}
+
+	time.Sleep(300 * time.Millisecond)
+
+	allSessions := make([]*UIElement, 0)
+	seenNames := make(map[string]bool)
+	duplicateStreak := 0
+	maxDuplicates := 5 // 连续5次没有新会话就停止
+
+	for {
+		// 获取当前可见的会话
+		sessions, err := GetWeChatSessionList()
+		if err != nil {
+			return nil, fmt.Errorf("获取会话列表失败: %w", err)
+		}
+
+		// 记录新会话
+		newFound := false
+		for _, session := range sessions {
+			// 使用名称+类名作为唯一标识
+			key := session.Name + "|" + session.ClassName
+			if !seenNames[key] {
+				seenNames[key] = true
+				allSessions = append(allSessions, session)
+				newFound = true
+			}
+		}
+
+		// 如果没有发现新会话
+		if !newFound {
+			duplicateStreak++
+			if duplicateStreak >= maxDuplicates {
+				break // 连续多次没有新会话，认为已到底部
+			}
+		} else {
+			duplicateStreak = 0
+		}
+
+		// 按 DOWN 键让列表滚动一格，曝光新条目
+		if err := sendKey(windows.VK_DOWN); err != nil {
+			return nil, fmt.Errorf("发送 Down 键失败: %w", err)
+		}
+
+		time.Sleep(50 * time.Millisecond) // 等待UI刷新
+	}
+
+	return allSessions, nil
+}
+
+// sendKey 发送键盘按键
+func sendKey(vkCode uint16) error {
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	procKeybd_event := user32.NewProc("keybd_event")
+
+	// 按下键
+	procKeybd_event.Call(
+		uintptr(vkCode),
+		0,
+		0,
+		0,
+	)
+
+	time.Sleep(50 * time.Millisecond)
+
+	// 释放键
+	const KEYEVENTF_KEYUP = 0x0002
+	procKeybd_event.Call(
+		uintptr(vkCode),
+		0,
+		KEYEVENTF_KEYUP,
+		0,
+	)
+
+	return nil
+}
+
+// ScrollSessionList 滚动会话列表
+func ScrollSessionList(direction ScrollDirection, scrollCount int) error {
+	// 将微信窗口置于前台
+	if err := FocusWeChatWindow(); err != nil {
+		return fmt.Errorf("激活微信窗口失败: %w", err)
+	}
+
+	time.Sleep(200 * time.Millisecond)
+
+	// 获取会话列表元素
+	tree, err := GetWeChatUITreeWithRetry(&UITreeOptions{
+		MaxDepth:      15,
+		IncludeHidden: false,
+	})
+	if err != nil {
+		return fmt.Errorf("获取 UI 树失败: %w", err)
+	}
+
+	sessionList := findSessionList(tree)
+	if sessionList == nil {
+		return fmt.Errorf("未找到会话列表")
+	}
+
+	// 计算滚动区域中心点
+	rect := sessionList.BoundingRect
+	centerX := (rect.Left + rect.Right) / 2
+	centerY := (rect.Top + rect.Bottom) / 2
+
+	// 移动鼠标到会话列表中心
+	if err := moveMouse(int(centerX), int(centerY)); err != nil {
+		return fmt.Errorf("移动鼠标失败: %w", err)
+	}
+
+	time.Sleep(100 * time.Millisecond)
+
+	// 执行滚动
+	wheelDelta := 120 // 标准滚轮增量
+	if direction == ScrollDown {
+		wheelDelta = -120
+	}
+
+	for i := 0; i < scrollCount; i++ {
+		if err := mouseWheel(wheelDelta); err != nil {
+			return fmt.Errorf("滚动失败: %w", err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	return nil
+}
+
+// ScrollSessionListToTop 滚动到会话列表顶部
+func ScrollSessionListToTop() error {
+	return ScrollSessionList(ScrollUp, 50)
+}
+
+// ScrollSessionListToBottom 滚动到会话列表底部
+func ScrollSessionListToBottom() error {
+	return ScrollSessionList(ScrollDown, 50)
+}
+
 // findSessionList 查找会话列表元素
 func findSessionList(root *UIElement) *UIElement {
 	if root == nil {
