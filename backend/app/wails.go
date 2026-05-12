@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bestk/weuibot/backend"
 	"github.com/bestk/weuibot/backend/config"
@@ -15,6 +16,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // WailsApp Wails 跨平台 GUI 应用
@@ -47,6 +49,14 @@ func (a *WailsApp) startup(ctx context.Context) {
 	}
 	a.cfg = cfg
 	logger.Init(cfg.Log)
+
+	// 注册日志 hook，推送到前端
+	logger.AddHook(func(level, msg string) {
+		ts := time.Now().Format("15:04:05")
+		line := fmt.Sprintf("[%s] [%s] %s", ts, level, msg)
+		runtime.EventsEmit(ctx, "log", line)
+	})
+
 	logger.Info().Msg("Wails GUI 已启动")
 }
 
@@ -117,10 +127,27 @@ func (a *WailsApp) GetConfig() *config.Config {
 	return a.cfg
 }
 
-// SaveConfig 保存配置
+// SaveConfig 保存配置并热重载服务
 func (a *WailsApp) SaveConfig(cfg *config.Config) error {
 	a.cfg = cfg
-	return config.Save(cfg, "config.yaml")
+	if err := config.Save(cfg, "config.yaml"); err != nil {
+		return err
+	}
+
+	// 如果服务正在运行，自动重启使新配置生效
+	a.mu.Lock()
+	wasRunning := a.running
+	a.mu.Unlock()
+
+	if wasRunning {
+		logger.Info().Msg("配置已更新，正在重启服务...")
+		a.StopService()
+		if err := a.StartService(); err != nil {
+			return fmt.Errorf("重启服务失败: %v", err)
+		}
+	}
+
+	return nil
 }
 
 // GetLogs 获取最近日志

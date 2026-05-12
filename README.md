@@ -1,38 +1,115 @@
 # WeUIBot
 
-微信自动化消息发送服务，基于 AutoHotkey v2 实现 Windows 微信客户端的自动化操作。
+[![Go](https://img.shields.io/badge/Go-1.21+-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![Wails](https://img.shields.io/badge/Wails-v2-red?logo=wails)](https://wails.io)
+[![Vue](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind-v4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
+[![Platform](https://img.shields.io/badge/Windows-Tested-success)]()
+[![Platform](https://img.shields.io/badge/macOS-Untested-yellow)]()
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![Status](https://img.shields.io/badge/Status-In%20Development-orange)]()
+
+微信自动化消息服务，支持 Windows 和 macOS 跨平台运行。
 
 ## 功能
 
--   🔤 发送文本消息（支持 @群成员）
--   📁 发送文件消息（支持本地文件/URL）
--   🔐 Bearer Token 认证
--   ⚙️ YAML 配置文件
+- 发送文本消息（支持 @群成员）
+- 发送文件消息（支持本地文件/URL）
+- Webhook 接收消息，支持 AI 自动回复
+- JS Hook 脚本扩展
+- Bearer Token 认证
+- Wails 桌面 GUI（Vue3 + TailwindCSS）
+
+## 技术栈
+
+| 层 | 技术 |
+|---|---|
+| GUI | Wails v2 + Vue3 + TailwindCSS + shadcn-vue |
+| 后端 | Go + Fiber |
+| UI 自动化 (Windows) | Windows UI Automation COM + AutoHotkey |
+| UI 自动化 (macOS) | AXUIElement + CGEvent (planned) |
+| 脚本引擎 (Windows) | AutoHotkey v2 DLL |
+| 脚本引擎 (macOS) | osascript / AppleScript |
+
+## 项目结构
+
+```
+weuibot/
+├── main.go                # 入口，embed frontend/dist
+├── backend/
+│   ├── server.go          # HTTP 路由注册、Start/Stop
+│   ├── handler/           # 请求处理（msg、webhook）
+│   ├── service/           # 业务逻辑（ScriptService、AIService、WebhookService）
+│   ├── model/             # 共享数据类型
+│   ├── config/            # 配置加载
+│   ├── app/               # Wails GUI 入口
+│   └── utils/             # 工具函数
+├── frontend/              # Vue3 + Vite + TailwindCSS
+├── pkg/
+│   ├── logger/            # 日志
+│   └── narrator/          # UI 自动化（跨平台）
+├── cmd/worker/            # AHK worker 子进程 (Windows)
+├── plugins/autohotkey/    # AHK DLL + 脚本
+├── scripts/               # JS Hook 脚本
+├── build/                 # 构建资源（appicon、icon.ico）
+├── wails.json
+├── Makefile
+└── build.bat              # Windows 一键构建
+```
 
 ## 快速开始
 
-### 1. 配置
+### 环境要求
+
+- Go 1.21+
+- Node.js 18+ / pnpm
+- Wails CLI: `go install github.com/wailsapp/wails/v2/cmd/wails@latest`
+
+### 开发
+
+```bash
+wails dev
+```
+
+### 构建
+
+```bash
+# 跨平台（推荐）
+wails build
+
+# Windows 一键构建（含 icon 转换）
+build.bat
+
+# 或使用 Makefile
+make build
+```
+
+### 配置
 
 编辑 `config.yaml`：
 
 ```yaml
 server:
-    port: 3000
+  port: 3000
 
 auth:
-    bearer_token: '' # 留空则不启用认证
+  bearer_token: ""
 
 ai:
-    mode: 'auto'
+  provider: openai
+  api_key: ""
+  model: gpt-3.5-turbo
+  base_url: https://api.openai.com/v1
+  mode: auto
+
+hook:
+  enabled: false
+  script_path: scripts/hook.js
+
 log:
-    ai:
-        enabled: false
-```
-
-### 2. 运行
-
-```bash
-./weuibot.exe
+  level: info
+  file_path: logs/weuibot.log
+  console: true
 ```
 
 ## API
@@ -41,114 +118,37 @@ log:
 
 ```
 POST /api/v1/msg
-Authorization: Bearer <token>  # 如配置了 bearer_token
+Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
-**请求参数：**
-
-| 字段     | 类型     | 必填 | 说明                                 |
-| -------- | -------- | ---- | ------------------------------------ |
-| name     | string   | ✅   | 目标联系人/群名称                    |
-| content  | string   | ✅   | 消息内容或文件路径/URL               |
-| msgType  | string   | ❌   | 消息类型：`text`(默认)、`file`       |
-| atList   | string[] | ❌   | @列表（仅文本消息）                  |
-| filename | string   | ❌   | 文件名（仅文件消息，用于推断扩展名） |
-
-**示例：**
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| name | string | 是 | 目标联系人/群名称 |
+| content | string | 是 | 消息内容或文件路径/URL |
+| msgType | string | 否 | `text`(默认) / `file` |
+| atList | string[] | 否 | @列表（仅文本消息） |
+| filename | string | 否 | 文件名（仅文件消息） |
 
 ```bash
-# 发送文本
 curl -X POST http://localhost:3000/api/v1/msg \
   -H "Content-Type: application/json" \
   -d '{"name": "文件传输助手", "content": "Hello!"}'
-
-# 发送文本并 @成员
-curl -X POST http://localhost:3000/api/v1/msg \
-  -H "Content-Type: application/json" \
-  -d '{"name": "群名", "content": "大家好", "atList": ["张三", "李四"]}'
-
-# 发送本地文件
-curl -X POST http://localhost:3000/api/v1/msg \
-  -H "Content-Type: application/json" \
-  -d '{"name": "文件传输助手", "content": "C:\\test.png", "msgType": "file"}'
-
-# 发送 URL 文件
-curl -X POST http://localhost:3000/api/v1/msg \
-  -H "Content-Type: application/json" \
-  -d '{"name": "文件传输助手", "content": "https://example.com/image.png", "msgType": "file"}'
 ```
 
-**响应：**
-
-```json
-{
-    "code": 200,
-    "message": "ok",
-    "data": null
-}
-```
-
-### Webhook（接收消息）
-
-用于接收外部消息回调（例如 chatlog 推送）。服务会立即返回 `200`，并在后台异步处理消息、触发 AI 回复和发送。
+### Webhook
 
 ```
 POST /api/v1/webhook
-Authorization: Bearer <token>  # 如配置了 bearer_token
-Content-Type: application/json
 ```
 
-**请求示例：**
+接收外部消息回调（如 chatlog），异步处理并触发 AI 回复。
 
-```bash
-curl -X POST http://localhost:3000/api/v1/webhook \
-  -H "Content-Type: application/json" \
-  -d '{
-    "talker": "群名或联系人",
-    "length": 1,
-    "messages": [
-      {
-        "isSelf": false,
-        "type": 1,
-        "senderName": "张三",
-        "content": "在吗？"
-      }
-    ]
-  }'
-```
+## 运行依赖
 
-**响应：**
-
-```json
-{
-    "code": 200,
-    "message": "消息已接收"
-}
-```
-
-## 构建
-
-```bash
-# 需要安装 Go 1.21+
-./build.bat
-```
-
-构建产物在 `build/` 目录：
-
-```
-build/
-├── weuibot.exe
-├── config.yaml
-└── plugins/autohotkey/
-    ├── AutoHotkey64.dll
-    └── worker.exe
-```
-
-## 依赖
-
--   Windows 10/11
--   微信 PC 客户端（需保持登录状态）
+- Windows 10/11 或 macOS
+- 微信 PC 客户端（保持登录）
+- Windows: WebView2 Runtime（Wails 需要）
 
 ## License
 

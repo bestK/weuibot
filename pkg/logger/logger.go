@@ -140,6 +140,59 @@ func AddWriter(w io.Writer) {
 	fanout.addWriter(w)
 }
 
+// LogHookFunc 日志 hook 回调类型
+type LogHookFunc func(level, msg string)
+
+// hookWriter 将 zerolog JSON 输出解析后回调
+type hookWriter struct {
+	fn LogHookFunc
+}
+
+func (w *hookWriter) Write(p []byte) (n int, err error) {
+	// zerolog 输出 JSON: {"level":"info","time":"...","message":"..."}
+	var level, msg string
+	raw := string(p)
+	if i := indexOf(raw, `"level":"`); i >= 0 {
+		s := raw[i+9:]
+		if j := indexOf(s, `"`); j >= 0 {
+			level = s[:j]
+		}
+	}
+	if i := indexOf(raw, `"message":"`); i >= 0 {
+		s := raw[i+11:]
+		if j := indexOf(s, `"`); j >= 0 {
+			msg = s[:j]
+		}
+	}
+	if msg == "" {
+		// fallback: try "msg" field
+		if i := indexOf(raw, `"msg":"`); i >= 0 {
+			s := raw[i+7:]
+			if j := indexOf(s, `"`); j >= 0 {
+				msg = s[:j]
+			}
+		}
+	}
+	if msg != "" {
+		w.fn(level, msg)
+	}
+	return len(p), nil
+}
+
+func indexOf(s, substr string) int {
+	for i := 0; i+len(substr) <= len(s); i++ {
+		if s[i:i+len(substr)] == substr {
+			return i
+		}
+	}
+	return -1
+}
+
+// AddHook 注册日志 hook，每条日志触发回调
+func AddHook(fn LogHookFunc) {
+	fanout.addWriter(&hookWriter{fn: fn})
+}
+
 // Writer 返回日志器的 io.Writer 接口，可用于桥接标准 log 包
 func Writer() io.Writer {
 	return &appLogger

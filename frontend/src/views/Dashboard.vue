@@ -1,18 +1,38 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { Play, Square, ScrollText, Send } from 'lucide-vue-next'
+import { StartService, StopService, SendTestMessage } from '../wailsjs/go/app/WailsApp'
+import { EventsOn } from '../wailsjs/runtime/runtime'
 
 const running = ref(false)
 const logs = ref<string[]>([])
+const logContainer = ref<HTMLElement | null>(null)
 
 const testName = ref('')
 const testContent = ref('')
 const sending = ref(false)
 
+let offLog: (() => void) | null = null
+
+onMounted(() => {
+  offLog = EventsOn('log', (line: string) => {
+    logs.value.push(line)
+    if (logs.value.length > 500) logs.value.shift()
+    nextTick(() => {
+      if (logContainer.value) {
+        logContainer.value.scrollTop = logContainer.value.scrollHeight
+      }
+    })
+  })
+})
+
+onUnmounted(() => {
+  if (offLog) offLog()
+})
+
 async function startService() {
   try {
-    // @ts-ignore - Wails runtime binding
-    await window.go.app.WailsApp.StartService()
+    await StartService()
     running.value = true
     logs.value.push(`[${new Date().toLocaleTimeString()}] 服务已启动`)
   } catch (e: any) {
@@ -22,8 +42,7 @@ async function startService() {
 
 async function stopService() {
   try {
-    // @ts-ignore - Wails runtime binding
-    await window.go.app.WailsApp.StopService()
+    await StopService()
     running.value = false
     logs.value.push(`[${new Date().toLocaleTimeString()}] 服务已停止`)
   } catch (e: any) {
@@ -35,8 +54,7 @@ async function sendTest() {
   if (!testName.value || !testContent.value) return
   sending.value = true
   try {
-    // @ts-ignore
-    await window.go.app.WailsApp.SendTestMessage(testName.value, testContent.value)
+    await SendTestMessage(testName.value, testContent.value)
     logs.value.push(`[${new Date().toLocaleTimeString()}] 发送成功 → ${testName.value}`)
   } catch (e: any) {
     logs.value.push(`[${new Date().toLocaleTimeString()}] 发送失败: ${e}`)
@@ -119,7 +137,7 @@ async function sendTest() {
           <ScrollText class="w-4 h-4 text-muted-foreground" />
           <span class="text-sm font-medium">日志</span>
         </div>
-        <div class="flex-1 overflow-y-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-relaxed">
+        <div ref="logContainer" class="flex-1 overflow-y-auto rounded-md border border-border bg-card p-3 font-mono text-xs leading-relaxed">
           <p v-if="logs.length === 0" class="text-muted-foreground">暂无日志</p>
           <p v-for="(log, i) in logs" :key="i" class="text-muted-foreground">{{ log }}</p>
         </div>
