@@ -1,3 +1,5 @@
+//go:build windows
+
 package narrator
 
 import (
@@ -75,7 +77,7 @@ func RefreshElementPosition(element *UIElement) (*UIElement, error) {
 	refreshed := &UIElement{
 		Name:         ua.GetElementName(targetElement),
 		ClassName:    ua.GetElementClassName(targetElement),
-		ControlType:  getControlTypeName(int(ua.GetElementControlType(targetElement))),
+		ControlType:  GetControlTypeName(int(ua.GetElementControlType(targetElement))),
 		AutomationId: ua.GetElementAutomationId(targetElement),
 		BoundingRect: ua.GetElementBoundingRect(targetElement),
 		IsEnabled:    ua.GetElementIsEnabled(targetElement),

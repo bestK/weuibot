@@ -1,3 +1,5 @@
+//go:build windows
+
 package narrator
 
 import (
@@ -6,14 +8,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-)
-
-// ScrollDirection 滚动方向
-type ScrollDirection int
-
-const (
-	ScrollUp   ScrollDirection = iota // 向上滚动
-	ScrollDown                         // 向下滚动
 )
 
 // ScrollContactList 滚动通讯录列表

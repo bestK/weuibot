@@ -1,12 +1,14 @@
-//go:build windows
-// +build windows
-
 package main
 
 import (
-	"github.com/bestk/weuibot/gui"
+	"embed"
+
+	"github.com/bestk/weuibot/backend/app"
 )
 
+//go:embed all:frontend/dist
+var assets embed.FS
+
 func main() {
-	gui.Run()
+	app.Run(assets)
 }

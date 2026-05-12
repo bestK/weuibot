@@ -1,3 +1,5 @@
+//go:build windows
+
 package narrator
 
 // traverseUIElementNative 遍历 UI 元素树（原生实现）
@@ -15,7 +17,7 @@ func traverseUIElementNative(ua *UIAutomationNative, walker *IUIAutomationTreeWa
 	parent.Name = ua.GetElementName(element)
 	parent.ClassName = ua.GetElementClassName(element)
 	controlType := ua.GetElementControlType(element)
-	parent.ControlType = getControlTypeName(int(controlType))
+	parent.ControlType = GetControlTypeName(int(controlType))
 	parent.AutomationId = ua.GetElementAutomationId(element)
 	parent.BoundingRect = ua.GetElementBoundingRect(element)
 	parent.IsEnabled = ua.GetElementIsEnabled(element)

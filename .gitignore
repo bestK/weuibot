@@ -14,3 +14,10 @@ config.yaml
 .claude/
 .omc/
 .vscode/settings.json
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Build output
+bin/

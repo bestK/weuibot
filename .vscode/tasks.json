@@ -2,22 +2,29 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "build-debug",
+            "label": "build-frontend",
             "type": "shell",
-            "command": "cmd",
-            "args": ["/d", "/c", "build.bat", "debug"],
-            "problemMatcher": ["$go"]
+            "command": "pnpm",
+            "args": ["run", "build"],
+            "options": {
+                "cwd": "${workspaceFolder}/frontend"
+            },
+            "problemMatcher": []
         },
         {
-            "label": "build",
+            "label": "dev",
             "type": "shell",
-            "command": "cmd",
-            "args": ["/d", "/c", "build.bat"],
+            "command": "wails",
+            "args": ["dev"],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
             "group": {
                 "kind": "build",
                 "isDefault": true
             },
-            "problemMatcher": ["$go"]
+            "problemMatcher": [],
+            "isBackground": true
         }
     ]
 }

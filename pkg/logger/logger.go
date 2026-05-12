@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bestk/weuibot/config"
+	"github.com/bestk/weuibot/backend/config"
 	"github.com/rs/zerolog"
 	"gopkg.in/natefinch/lumberjack.v2"
 )

@@ -1,3 +1,5 @@
+//go:build windows
+
 package narrator
 
 import (
@@ -7,39 +9,6 @@ import (
 	"github.com/go-ole/go-ole"
 	"github.com/go-ole/go-ole/oleutil"
 	"golang.org/x/sys/windows"
-)
-
-// UIElement 表示 UI 自动化元素
-type UIElement struct {
-	Name          string
-	ClassName     string
-	ControlType   string
-	AutomationId  string
-	IsEnabled     bool
-	IsOffscreen   bool
-	BoundingRect  Rect
-	Children      []*UIElement
-	ProcessId     uint32
-	NativeHandle  uintptr
-}
-
-// Rect 表示矩形区域
-type Rect struct {
-	Left   int32
-	Top    int32
-	Right  int32
-	Bottom int32
-}
-
-// UITreeOptions UI 树获取选项
-type UITreeOptions struct {
-	MaxDepth      int  // 最大遍历深度，0 表示无限制
-	IncludeHidden bool // 是否包含隐藏元素
-	FilterByClass string // 按类名过滤
-}
-
-var (
-	// UI Automation COM 接口 GUID（已移至 uitree_native.go）
 )
 
 // GetWeChatUITree 获取微信的 UI 树结构（使用原生 Windows API）
@@ -98,7 +67,7 @@ func GetWeChatUITreeSimple() (string, error) {
 	}
 
 	var sb strings.Builder
-	printUITree(tree, &sb, 0)
+	PrintUITree(tree, &sb, 0)
 	return sb.String(), nil
 }
 
@@ -228,7 +197,7 @@ func getElementProperties(element *ole.IDispatch, target *UIElement) error {
 
 	// 获取 ControlType
 	if result, err := oleutil.GetProperty(element, "CurrentControlType"); err == nil {
-		target.ControlType = getControlTypeName(int(result.Val))
+		target.ControlType = GetControlTypeName(int(result.Val))
 	}
 
 	// 获取 AutomationId
@@ -306,184 +275,6 @@ func getChildren(automation *ole.IDispatch, element *ole.IDispatch) ([]*ole.IDis
 	return children, nil
 }
 
-// getControlTypeName 将控件类型 ID 转换为名称
-func getControlTypeName(controlType int) string {
-	controlTypes := map[int]string{
-		50000: "Button",
-		50001: "Calendar",
-		50002: "CheckBox",
-		50003: "ComboBox",
-		50004: "Edit",
-		50005: "Hyperlink",
-		50006: "Image",
-		50007: "ListItem",
-		50008: "List",
-		50009: "Menu",
-		50010: "MenuBar",
-		50011: "MenuItem",
-		50012: "ProgressBar",
-		50013: "RadioButton",
-		50014: "ScrollBar",
-		50015: "Slider",
-		50016: "Spinner",
-		50017: "StatusBar",
-		50018: "Tab",
-		50019: "TabItem",
-		50020: "Text",
-		50021: "ToolBar",
-		50022: "ToolTip",
-		50023: "Tree",
-		50024: "TreeItem",
-		50025: "Custom",
-		50026: "Group",
-		50027: "Thumb",
-		50028: "DataGrid",
-		50029: "DataItem",
-		50030: "Document",
-		50031: "SplitButton",
-		50032: "Window",
-		50033: "Pane",
-		50034: "Header",
-		50035: "HeaderItem",
-		50036: "Table",
-		50037: "TitleBar",
-		50038: "Separator",
-	}
-
-	if name, ok := controlTypes[controlType]; ok {
-		return name
-	}
-	return fmt.Sprintf("Unknown(%d)", controlType)
-}
-
-// printUITree 打印 UI 树结构
-func printUITree(element *UIElement, sb *strings.Builder, depth int) {
-	indent := strings.Repeat("  ", depth)
-
-	// 打印当前元素
-	sb.WriteString(fmt.Sprintf("%s[%s] %s",
-		indent,
-		element.ControlType,
-		element.Name))
-
-	if element.ClassName != "" {
-		sb.WriteString(fmt.Sprintf(" (class: %s)", element.ClassName))
-	}
-
-	if element.AutomationId != "" {
-		sb.WriteString(fmt.Sprintf(" (id: %s)", element.AutomationId))
-	}
-
-	if !element.IsEnabled {
-		sb.WriteString(" [disabled]")
-	}
-
-	if element.IsOffscreen {
-		sb.WriteString(" [offscreen]")
-	}
-
-	sb.WriteString("\n")
-
-	// 递归打印子元素
-	for _, child := range element.Children {
-		printUITree(child, sb, depth+1)
-	}
-}
-
-// FindElementByName 在 UI 树中查找指定名称的元素
-func FindElementByName(root *UIElement, name string) *UIElement {
-	if root == nil {
-		return nil
-	}
-
-	if strings.Contains(root.Name, name) {
-		return root
-	}
-
-	for _, child := range root.Children {
-		if result := FindElementByName(child, name); result != nil {
-			return result
-		}
-	}
-
-	return nil
-}
-
-// FindElementByClassName 在 UI 树中查找指定类名的元素
-func FindElementByClassName(root *UIElement, className string) *UIElement {
-	if root == nil {
-		return nil
-	}
-
-	if strings.Contains(root.ClassName, className) {
-		return root
-	}
-
-	for _, child := range root.Children {
-		if result := FindElementByClassName(child, className); result != nil {
-			return result
-		}
-	}
-
-	return nil
-}
-
-// CountElements 统计 UI 树中的元素数量
-func CountElements(root *UIElement) int {
-	if root == nil {
-		return 0
-	}
-
-	count := 1
-	for _, child := range root.Children {
-		count += CountElements(child)
-	}
-
-	return count
-}
-
-// GetElementPath 获取元素的路径（从根到当前元素）
-func GetElementPath(root *UIElement, target *UIElement) []string {
-	if root == nil || target == nil {
-		return nil
-	}
-
-	if root == target {
-		return []string{root.Name}
-	}
-
-	for _, child := range root.Children {
-		if path := GetElementPath(child, target); path != nil {
-			return append([]string{root.Name}, path...)
-		}
-	}
-
-	return nil
-}
-
-// FindContactList 查找微信通讯录列表元素
-func FindContactList(root *UIElement) *UIElement {
-	if root == nil {
-		return nil
-	}
-
-	// 根据类名和控件类型查找（通讯录列表的特征）
-	if root.ClassName == "mmui::StickyHeaderRecyclerListView" &&
-	   root.ControlType == "List" &&
-	   strings.Contains(root.Name, "通讯录") {
-		return root
-	}
-
-	// 递归查找子元素
-	for _, child := range root.Children {
-		if result := FindContactList(child); result != nil {
-			return result
-		}
-	}
-
-	return nil
-}
-
 // GetWeChatUITreeWithRetry 获取微信 UI 树（失败时自动解锁重试）
 func GetWeChatUITreeWithRetry(options *UITreeOptions) (*UIElement, error) {
 	if options == nil {
@@ -493,18 +284,15 @@ func GetWeChatUITreeWithRetry(options *UITreeOptions) (*UIElement, error) {
 		}
 	}
 
-	// 第一次尝试：直接获取
 	tree, err := GetWeChatUITree(options)
 	if err == nil {
 		return tree, nil
 	}
 
-	// 第一次失败，尝试解锁
 	if unlockErr := UnlockWeChatUI(); unlockErr != nil {
 		return nil, fmt.Errorf("获取 UI 树失败: %w, 解锁也失败: %v", err, unlockErr)
 	}
 
-	// 第二次尝试：解锁后重新获取
 	tree, err = GetWeChatUITree(options)
 	if err != nil {
 		return nil, fmt.Errorf("解锁后仍然获取 UI 树失败: %w", err)
@@ -514,9 +302,7 @@ func GetWeChatUITreeWithRetry(options *UITreeOptions) (*UIElement, error) {
 }
 
 // GetWeChatContactList 获取微信通讯录列表（仅当前可见的联系人）
-// 注意：由于微信使用虚拟滚动，此方法只返回当前可见的联系人
 func GetWeChatContactList() ([]*UIElement, error) {
-	// 获取 UI 树（失败时自动解锁重试）
 	tree, err := GetWeChatUITreeWithRetry(&UITreeOptions{
 		MaxDepth:      15,
 		IncludeHidden: false,
@@ -525,19 +311,16 @@ func GetWeChatContactList() ([]*UIElement, error) {
 		return nil, fmt.Errorf("获取 UI 树失败: %w", err)
 	}
 
-	// 查找通讯录列表
 	contactList := FindContactList(tree)
 	if contactList == nil {
 		return nil, fmt.Errorf("未找到通讯录列表")
 	}
 
-	// 返回通讯录列表的子元素（联系人项）
 	return contactList.Children, nil
 }
 
 // GetWeChatContactListElement 获取微信通讯录列表元素本身
 func GetWeChatContactListElement() (*UIElement, error) {
-	// 获取 UI 树（失败时自动解锁重试）
 	tree, err := GetWeChatUITreeWithRetry(&UITreeOptions{
 		MaxDepth:      15,
 		IncludeHidden: false,
@@ -546,30 +329,10 @@ func GetWeChatContactListElement() (*UIElement, error) {
 		return nil, fmt.Errorf("获取 UI 树失败: %w", err)
 	}
 
-	// 查找通讯录列表
 	contactList := FindContactList(tree)
 	if contactList == nil {
 		return nil, fmt.Errorf("未找到通讯录列表")
 	}
 
 	return contactList, nil
-}
-
-// FindElementByAutomationId 在 UI 树中查找指定 AutomationId 的元素
-func FindElementByAutomationId(root *UIElement, automationId string) *UIElement {
-	if root == nil {
-		return nil
-	}
-
-	if root.AutomationId == automationId {
-		return root
-	}
-
-	for _, child := range root.Children {
-		if result := FindElementByAutomationId(child, automationId); result != nil {
-			return result
-		}
-	}
-
-	return nil
 }

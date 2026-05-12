@@ -4,10 +4,10 @@ auth:
     bearer_token: ""
 ai:
     provider: openai
-    api_key: ""
-    model: gpt-3.5-turbo
-    base_url: https://api.openai.com/v1
-    mode: auto
+    api_key: sk-81e9abc09ac72db9be2ed6a5dd765dff8fb7019ded00806ad8b986bc1a5742e1
+    model: gpt-5.3-codex
+    base_url: https://aigateway.linkof.link
+    mode: responses
 hook:
     enabled: false
     script_path: scripts/hook.js
@@ -15,12 +15,12 @@ log:
     level: info
     file_path: logs/weuibot.log
     console: true
-    ai:
-        enabled: false
-    request:
-        enabled: true
     rotation:
         max_size: 10
         max_backups: 5
         max_age: 30
         compress: true
+    ai:
+        enabled: false
+    request:
+        enabled: true

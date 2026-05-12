@@ -1,0 +1,2 @@
+# This directory is populated at build time from plugins/autohotkey/scripts/
+# Keep this file so go:embed compiles successfully.
